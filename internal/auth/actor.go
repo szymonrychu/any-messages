@@ -53,7 +53,15 @@ func bearer(r *http.Request) string {
 type Actors struct {
 	Resolver AgentResolver
 	Tenancy  config.Tenancy
+	Live     *config.Live
 	Scope    scope.Source
+}
+
+func (a Actors) tenancy() config.Tenancy {
+	if a.Live != nil {
+		return a.Live.Load()
+	}
+	return a.Tenancy
 }
 
 // Authenticate is an api.Authenticator. The principal is named
@@ -78,10 +86,13 @@ func (a Actors) Authenticate(r *http.Request) (messages.Principal, error) {
 	}
 	agent := id.Namespace + "/" + id.Name
 	p := messages.Principal{Subject: "session:" + id.Session, Name: agent, Session: id.Session, Groups: []string{}}
-	if grants := a.Tenancy.Agents[agent].Grants; len(grants) > 0 {
-		p.TenantID, p.ReadOnly, err = a.bound(r.Context(), agent, id, grants)
-	} else {
-		p.TenantID, err = AgentTenant(a.Tenancy, agent)
+	t := a.tenancy()
+	entry := t.Agents[agent]
+	switch {
+	case len(entry.Grants) > 0:
+		p.TenantID, p.ReadOnly, err = a.bound(r.Context(), t, agent, id, entry.Grants)
+	default:
+		p.TenantID, err = AgentTenant(t, agent)
 	}
 	if err != nil {
 		return messages.Principal{}, err
@@ -89,19 +100,27 @@ func (a Actors) Authenticate(r *http.Request) (messages.Principal, error) {
 	return p, nil
 }
 
-func (a Actors) bound(ctx context.Context, agent string, id kagent.Identity, grants []config.AgentGrant) (messages.TenantID, bool, error) {
+func (a Actors) sessionProject(ctx context.Context, agent string, id kagent.Identity) (string, error) {
 	if a.Scope == nil {
-		return "", false, messages.Refused(messages.ErrUnavailable, "the project of the session cannot be checked")
+		return "", messages.Refused(messages.ErrUnavailable, "the project of the session cannot be checked")
 	}
 	project, err := a.Scope.Project(ctx, id.Session, id.ExpiresAt)
 	switch {
 	case errors.Is(err, scope.ErrUnknownSession):
-		return "", false, messages.Refused(messages.ErrForbidden, fmt.Sprintf("session of agent %s is not bound to a project", agent))
+		return "", messages.Refused(messages.ErrForbidden, fmt.Sprintf("session of agent %s is not bound to a project", agent))
 	case err != nil:
-		return "", false, messages.Refused(messages.ErrUnavailable, "the project of the session cannot be checked")
+		return "", messages.Refused(messages.ErrUnavailable, "the project of the session cannot be checked")
+	}
+	return project, nil
+}
+
+func (a Actors) bound(ctx context.Context, t config.Tenancy, agent string, id kagent.Identity, grants []config.AgentGrant) (messages.TenantID, bool, error) {
+	project, err := a.sessionProject(ctx, agent, id)
+	if err != nil {
+		return "", false, err
 	}
 	i := slices.IndexFunc(grants, func(g config.AgentGrant) bool { return g.Tenant == project })
-	if i < 0 || !declared(a.Tenancy, project) {
+	if i < 0 || !declared(t, project) {
 		return "", false, messages.Refused(messages.ErrForbidden, fmt.Sprintf("agent %s has no grant in project %s", agent, project))
 	}
 	return messages.TenantID(project), grants[i].Role == "read", nil

@@ -127,3 +127,27 @@ func wantErr(t *testing.T, err, want error) {
 		t.Fatalf("err = %v, want %v", err, want)
 	}
 }
+
+func TestLiveTenancyDrivesTenantsAndAccess(t *testing.T) {
+	base := config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{{Name: "a", Groups: []string{"g"}}}}
+	live := config.NewLive(base)
+	cfg := config.Default()
+	cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "messages.db")}
+	cfg.Access = config.Access{Members: []string{"m"}}
+	cfg.Tenancy = base
+	e, err := engine.New(t.Context(), &cfg, "", engine.WithTenancy(live))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	live.Store(config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{
+		{Name: "a", Groups: []string{"g"}},
+		{Name: "feed", Groups: []string{"g"}, Access: config.Access{Admins: []string{"boss"}}},
+	}})
+	if got := e.Tenants(); !slices.Equal(got, []messages.TenantID{"a", "feed"}) {
+		t.Fatalf("Tenants = %v, the pusher reads this list", got)
+	}
+	if !e.Resolve(who("feed", "boss")).Admin {
+		t.Fatal("the access block of a live tenant must apply")
+	}
+}

@@ -62,12 +62,13 @@ type Verifier struct {
 	claims   config.Claims
 	agents   map[string]string
 	services []string
-	tenancy  config.Tenancy
+	live     *config.Live
 	resolve  func(messages.Principal) messages.Principal
 	now      func() time.Time
 }
 
 type options struct {
+	live      *config.Live
 	now       func() time.Time
 	transport http.RoundTripper
 }
@@ -77,6 +78,9 @@ type Option func(*options)
 
 // WithClock replaces time.Now for token times and the key refetch floor.
 func WithClock(now func() time.Time) Option { return func(o *options) { o.now = now } }
+
+// WithLive makes the verifier read its tenancy from l, so a swap of l applies to the next request.
+func WithLive(l *config.Live) Option { return func(o *options) { o.live = l } }
 
 // WithTransport replaces http.DefaultTransport for requests to the issuer.
 func WithTransport(rt http.RoundTripper) Option { return func(o *options) { o.transport = rt } }
@@ -89,6 +93,9 @@ func New(ctx context.Context, a config.Auth, t config.Tenancy, resolve func(mess
 	o := options{now: time.Now, transport: http.DefaultTransport}
 	for _, opt := range opts {
 		opt(&o)
+	}
+	if o.live == nil {
+		o.live = config.NewLive(t)
 	}
 	floor := &keysFloor{next: o.transport, now: o.now}
 	ctx = oidc.ClientContext(ctx, &http.Client{Timeout: HTTPTimeout, Transport: floor})
@@ -109,7 +116,7 @@ func New(ctx context.Context, a config.Auth, t config.Tenancy, resolve func(mess
 		SupportedSigningAlgs: SigningAlgs,
 		SkipExpiryCheck:      true, // exp and nbf are checked with a symmetric ClockSkew
 	})
-	return &Verifier{v: v, issuer: a.OIDC.Issuer, audience: a.OIDC.Audience, claims: a.Claims, agents: maps.Clone(a.AgentClients), services: slices.Clone(a.ServiceClients), tenancy: t, resolve: resolve, now: o.now}, nil
+	return &Verifier{v: v, issuer: a.OIDC.Issuer, audience: a.OIDC.Audience, claims: a.Claims, agents: maps.Clone(a.AgentClients), services: slices.Clone(a.ServiceClients), live: o.live, resolve: resolve, now: o.now}, nil
 }
 
 func unauthenticated(reason string) error { return &messages.Unauthenticated{Reason: reason} }
@@ -176,15 +183,16 @@ func (v *Verifier) Identify(r *http.Request) (messages.Principal, error) {
 }
 
 func (v *Verifier) Listing(p messages.Principal) ([]messages.TenantID, messages.TenantID) {
+	t := v.live.Load()
 	granted := []messages.TenantID{}
-	if len(v.tenancy.Tenants) == 0 {
+	if len(t.Tenants) == 0 {
 		if p.TenantID != "" {
 			granted = append(granted, p.TenantID)
 		}
 	} else {
-		granted = append(granted, v.Tenants(p.Groups)...)
+		granted = append(granted, tenantsOf(t, p.Groups)...)
 	}
-	if d := messages.TenantID(v.tenancy.DefaultTenant); slices.Contains(granted, d) {
+	if d := messages.TenantID(t.DefaultTenant); slices.Contains(granted, d) {
 		return granted, d
 	}
 	return granted, ""
@@ -247,8 +255,8 @@ func (v *Verifier) MapClaims(claims map[string]any, subject string) messages.Pri
 	if n, ok := claims["preferred_username"].(string); ok && config.PersonNameRe.MatchString(n) && !v.agentName(n) {
 		p.Name = n
 	}
-	if len(v.tenancy.Tenants) == 0 {
-		p.TenantID = messages.TenantID(v.tenancy.DefaultTenant)
+	if t := v.live.Load(); len(t.Tenants) == 0 {
+		p.TenantID = messages.TenantID(t.DefaultTenant)
 	}
 	// AllGroups stays false: only the local loader grants the wildcard.
 	return p
@@ -257,8 +265,12 @@ func (v *Verifier) MapClaims(claims map[string]any, subject string) messages.Pri
 // Tenants lists, in config order, the tenants of tenancy.tenants that groups
 // (mapped, as in a principal) grant; nil without tenancy.tenants.
 func (v *Verifier) Tenants(groups []string) []messages.TenantID {
+	return tenantsOf(v.live.Load(), groups)
+}
+
+func tenantsOf(ten config.Tenancy, groups []string) []messages.TenantID {
 	var out []messages.TenantID
-	for _, t := range v.tenancy.Tenants {
+	for _, t := range ten.Tenants {
 		if slices.ContainsFunc(t.Groups, func(g string) bool { return slices.Contains(groups, g) }) {
 			out = append(out, messages.TenantID(t.Name))
 		}
@@ -273,13 +285,14 @@ func (v *Verifier) Tenants(groups []string) []messages.TenantID {
 // selection that is not granted is messages.ErrForbidden. Without tenancy.tenants
 // p is returned as is and selected ignored.
 func (v *Verifier) Select(p messages.Principal, selected string) (messages.Principal, error) {
-	if len(v.tenancy.Tenants) == 0 {
+	t := v.live.Load()
+	if len(t.Tenants) == 0 {
 		if p.TenantID == "" {
 			return messages.Principal{}, fmt.Errorf("%w: no tenant", messages.ErrForbidden)
 		}
 		return p, nil
 	}
-	granted := v.Tenants(p.Groups)
+	granted := tenantsOf(t, p.Groups)
 	switch {
 	case selected != "" && slices.Contains(granted, messages.TenantID(selected)):
 		p.TenantID = messages.TenantID(selected)
@@ -289,8 +302,8 @@ func (v *Verifier) Select(p messages.Principal, selected string) (messages.Princ
 		p.TenantID = granted[0]
 	case len(granted) == 0:
 		return messages.Principal{}, fmt.Errorf("%w: no tenant granted", messages.ErrForbidden)
-	case slices.Contains(granted, messages.TenantID(v.tenancy.DefaultTenant)):
-		p.TenantID = messages.TenantID(v.tenancy.DefaultTenant)
+	case slices.Contains(granted, messages.TenantID(t.DefaultTenant)):
+		p.TenantID = messages.TenantID(t.DefaultTenant)
 	default:
 		return messages.Principal{}, fmt.Errorf("%w: several tenants granted, select one with %s", messages.ErrForbidden, messages.TenantHeader)
 	}

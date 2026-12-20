@@ -93,7 +93,18 @@ type Claims struct {
 type Tenancy struct {
 	DefaultTenant string                  `koanf:"default_tenant" yaml:"default_tenant"` // Tenant used when no tenants are declared.
 	Tenants       []TenantConfig          `koanf:"tenants" yaml:"tenants"`               // Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one.
+	Feed          TenancyFeed             `koanf:"feed" yaml:"feed"`                     // Console projects pulled from any-agents and served as tenants on top of the declared ones; off when feed.url is empty.
 	Agents        map[string]AgentTenants `koanf:"agents" yaml:"agents"`                 // Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant name, or to a list of {tenant, role} (role read or write): then the tenant is the project its session is bound to, which must be in the list, and role read gives the reader role, write the member role. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are.
+}
+
+// TenancyFeed is the any-agents projects feed a follower polls for console projects.
+type TenancyFeed struct {
+	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the any-agents projects feed listener (GET <url>/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants.
+	TokenFile string        `koanf:"token_file" yaml:"token_file"` // Path of the projected ServiceAccount token (audience any-agents-projects), read on every call; required with url.
+	Every     time.Duration `koanf:"every" yaml:"every"`           // Pause between polls, at least 1s.
+	Stale     time.Duration `koanf:"stale" yaml:"stale"`           // Failed polls for longer than this drop the feed tenants and keep the declared ones; more than every.
+	Groups    []string      `koanf:"groups" yaml:"groups"`         // Token groups admitted to every feed tenant; at least one with url, never *.
+	Reserved  []string      `koanf:"reserved" yaml:"reserved"`     // Ids never taken from the feed.
 }
 
 type AgentTenants struct {
@@ -160,7 +171,7 @@ func Default() Config {
 		Database: Database{Driver: "sqlite"},
 		Log:      Log{Level: "info", Format: "text"},
 		Auth:     Auth{Claims: Claims{Groups: "groups"}},
-		Tenancy:  Tenancy{DefaultTenant: "default"},
+		Tenancy:  Tenancy{DefaultTenant: "default", Feed: TenancyFeed{Every: 30 * time.Second, Stale: 5 * time.Minute}},
 		Local:    Local{Principal: Principal{Subject: "local", Groups: []string{"*"}}},
 		Server:   Server{Listen: "127.0.0.1:8080", Roles: []string{string(RoleAPI), string(RoleMCP)}},
 		Deliver:  Deliver{HourlyBudget: 30},

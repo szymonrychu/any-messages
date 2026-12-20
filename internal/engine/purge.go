@@ -39,10 +39,11 @@ func (e *Engine) AdminTenantPurge(ctx context.Context, p messages.Principal, ten
 // configured reports whether the config serves tenant: as a declared tenant, as
 // the default one or as the local one.
 func (e *Engine) configured(tenant string) bool {
-	if tenant == e.cfg.Tenancy.DefaultTenant || messages.TenantID(tenant) == e.tenant {
+	ten := e.tenancy()
+	if tenant == ten.DefaultTenant || messages.TenantID(tenant) == e.tenant {
 		return true
 	}
-	for _, tc := range e.cfg.Tenancy.Tenants {
+	for _, tc := range ten.Tenants {
 		if tc.Name == tenant {
 			return true
 		}

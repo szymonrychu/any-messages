@@ -237,7 +237,7 @@ func (p *Pusher) request(ctx context.Context, t messages.TenantID, method, u str
 
 // Run pushes for every tenant, then again after every, until ctx ends. A
 // failed pass is logged and retried at the next tick.
-func (p *Pusher) Run(ctx context.Context, tenants []messages.TenantID, every time.Duration) error {
+func (p *Pusher) Run(ctx context.Context, tenants func() []messages.TenantID, every time.Duration) error {
 	log := p.Log
 	if log == nil {
 		log = slog.Default()
@@ -245,7 +245,7 @@ func (p *Pusher) Run(ctx context.Context, tenants []messages.TenantID, every tim
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
-		for _, t := range tenants {
+		for _, t := range tenants() {
 			if rep, err := p.Push(ctx, t); err != nil && ctx.Err() == nil {
 				log.Warn("rag push failed", "tenant", t, "err", err)
 			} else if rep.Files > 0 {
