@@ -1,7 +1,11 @@
 package cli_test
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -72,6 +76,109 @@ func newLoggedInRemote(t *testing.T) *loggedInRemote {
 		return svc, messages.Principal{}, err
 	})}
 	return &loggedInRemote{session: s, iss: iss, clock: clock, cache: cache, url: ts.URL}
+}
+
+// mcpClient talks JSON-RPC to a running `any-messages mcp` over pipes.
+type mcpClient struct {
+	t    *testing.T
+	in   io.WriteCloser
+	out  *bufio.Scanner
+	id   int
+	done chan error
+}
+
+func (r *loggedInRemote) startMCP() *mcpClient {
+	r.t.Helper()
+	cfg := filepath.Join(r.t.TempDir(), "cfg.yaml")
+	if err := os.WriteFile(cfg, []byte(r.yaml), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	root := cli.NewRootCmd(r.opts...)
+	root.SetIn(inR)
+	root.SetOut(outW)
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"--config", cfg, "mcp"})
+	c := &mcpClient{t: r.t, in: inW, out: bufio.NewScanner(outR), done: make(chan error, 1)}
+	c.out.Buffer(nil, 1<<20)
+	go func() { c.done <- root.Execute(); _ = outW.Close() }()
+	r.t.Cleanup(func() { _ = inW.Close() })
+	c.call("initialize", `{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}`)
+	c.send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	return c
+}
+
+func (c *mcpClient) send(line string) {
+	c.t.Helper()
+	if _, err := io.WriteString(c.in, line+"\n"); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+func (c *mcpClient) call(method, params string) json.RawMessage {
+	c.t.Helper()
+	c.id++
+	c.send(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":%s}`, c.id, method, params))
+	if !c.out.Scan() {
+		c.t.Fatalf("mcp ended before answering %s: %v", method, <-c.done)
+	}
+	var m struct {
+		Result json.RawMessage `json:"result"`
+		Error  *struct{ Message string }
+	}
+	if err := json.Unmarshal(c.out.Bytes(), &m); err != nil || m.Error != nil {
+		c.t.Fatalf("%s: %s", method, c.out.Text())
+	}
+	return m.Result
+}
+
+// tool calls a tool and returns whether it failed and its text.
+func (c *mcpClient) tool(name string) (failed bool, text string) {
+	c.t.Helper()
+	var res struct {
+		IsError bool `json:"isError"`
+		Content []struct{ Text string }
+	}
+	if err := json.Unmarshal(c.call("tools/call", `{"name":"`+name+`","arguments":{}}`), &res); err != nil || len(res.Content) == 0 {
+		c.t.Fatalf("tool %s: %v %+v", name, err, res)
+	}
+	return res.IsError, res.Content[0].Text
+}
+
+func TestMCPOverStdioKeepsWorkingPastTokenExpiry(t *testing.T) {
+	r := newLoggedInRemote(t)
+	c := r.startMCP()
+	for i := range 5 {
+		if failed, text := c.tool("channel_list"); failed {
+			t.Fatalf("call %d: %s", i, text)
+		}
+		r.clock.Advance(45 * time.Second)
+	}
+	if r.iss.Refreshes() < 4 {
+		t.Fatalf("%d refreshes", r.iss.Refreshes())
+	}
+}
+
+func TestMCPOverStdioStartsWithADeadLoginAndRecoversAfterANewOne(t *testing.T) {
+	r := newLoggedInRemote(t)
+	r.iss.SetEnded(true)
+	r.clock.Advance(2 * time.Minute)
+	c := r.startMCP()
+	var list struct{ Tools []struct{ Name string } }
+	if err := json.Unmarshal(c.call("tools/list", `{}`), &list); err != nil || len(list.Tools) < 15 {
+		t.Fatalf("a dead login hid tools: %v %+v", err, list)
+	}
+	if failed, text := c.tool("channel_list"); !failed || text != "login required: run 'any-messages login'" {
+		t.Fatalf("failed=%v %q", failed, text)
+	}
+	r.iss.SetEnded(false)
+	if err := r.cache.Save(r.url, r.iss.Login()); err != nil {
+		t.Fatal(err)
+	}
+	if failed, text := c.tool("channel_list"); failed {
+		t.Fatalf("after a new login: %s", text)
+	}
 }
 
 func TestCommandWithDeadLoginExitsWithRuntimeError(t *testing.T) {

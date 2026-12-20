@@ -77,6 +77,7 @@ func NewRootCmd(opts ...RootOption) *cobra.Command {
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &UsageError{Err: err} })
 	addRootFlags(root)
 	root.AddCommand(newVersionCmd(), newConfigCmd(), newMigrateCmd(), newWhoamiCmd(),
-		newLoginCmd(deps), newLogoutCmd(), newServeCmd(deps), newMCPCmd(), newAdminCmd())
+		newLoginCmd(deps), newLogoutCmd(), newServeCmd(deps), newMCPCmd(), newAdminCmd(),
+		newChannelsCmd(), newHistoryCmd(), newPostCmd(), newWaitCmd(), newMarkCmd(), newWatchCmd(), newChannelCmd())
 	return root
 }
