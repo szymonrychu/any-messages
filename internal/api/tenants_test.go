@@ -17,10 +17,13 @@ func TestTenantsListsGrantedWithoutSelection(t *testing.T) {
 	iss := authtest.New(t)
 	tenants := []config.TenantConfig{
 		{Name: "default", Groups: []string{"a"}}, {Name: "live-test", Groups: []string{"b"}}, {Name: "other", Groups: []string{"c"}}}
-	for _, tc := range []struct{ dflt, want string }{
-		{"", `{"tenants":["default","live-test"],"default":""}`},
-		{"default", `{"tenants":["default","live-test"],"default":"default"}`},
-		{"other", `{"tenants":["default","live-test"],"default":""}`},
+	for _, tc := range []struct {
+		dflt, want string
+		whoami     int
+	}{
+		{"", `{"tenants":["default","live-test"],"default":""}`, 403},
+		{"default", `{"tenants":["default","live-test"],"default":"default"}`, 501},
+		{"other", `{"tenants":["default","live-test"],"default":""}`, 403},
 	} {
 		v, err := auth.New(t.Context(), config.Auth{
 			OIDC:   config.OIDC{Issuer: iss.URL, Audience: authtest.Audience},
@@ -35,8 +38,8 @@ func TestTenantsListsGrantedWithoutSelection(t *testing.T) {
 		if got := strings.TrimSpace(body); code != 200 || got != tc.want {
 			t.Errorf("default_tenant %q: tenants = %d %s, want 200 %s", tc.dflt, code, got, tc.want)
 		}
-		if code, _ := request(t, "GET", ts.URL+"/api/v1/whoami", "", "", hdr); code != 403 {
-			t.Errorf("whoami without selection = %d, want 403", code)
+		if code, _ := request(t, "GET", ts.URL+"/api/v1/whoami", "", "", hdr); code != tc.whoami {
+			t.Errorf("default_tenant %q: whoami without selection = %d, want %d", tc.dflt, code, tc.whoami)
 		}
 		ts.Close()
 	}

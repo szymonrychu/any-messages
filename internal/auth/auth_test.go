@@ -123,6 +123,10 @@ func TestTenantSelection(t *testing.T) {
 		{Name: "acme", Groups: []string{"acme-users", "acme-admins"}},
 		{Name: "beta", Groups: []string{"beta-users"}},
 	}}, same)
+	withDefault := newVerifier(t, iss, claims, config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{
+		{Name: "default", Groups: []string{"acme-users"}},
+		{Name: "p1", Groups: []string{"acme-users"}},
+	}}, same)
 	single := newVerifier(t, iss, claims, config.Tenancy{DefaultTenant: "default"}, same)
 	for _, tc := range []struct {
 		name    string
@@ -135,6 +139,7 @@ func TestTenantSelection(t *testing.T) {
 		{name: "one grant", v: multi, groups: []any{"idp-acme"}, tenant: "acme", granted: []messages.TenantID{"acme"}},
 		{name: "several with header", v: multi, groups: []any{"acme-admins", "beta-users"}, header: "beta", tenant: "beta", granted: []messages.TenantID{"acme", "beta"}},
 		{name: "several without header", v: multi, groups: []any{"acme-admins", "beta-users"}, granted: []messages.TenantID{"acme", "beta"}},
+		{name: "several without header lands in default tenant", v: withDefault, groups: []any{"acme-users"}, tenant: "default", granted: []messages.TenantID{"default", "p1"}},
 		{name: "header not granted", v: multi, groups: []any{"acme-users"}, header: "beta", granted: []messages.TenantID{"acme"}},
 		{name: "no grant", v: multi, groups: []any{"others"}},
 		{name: "no tenants config", v: single, groups: []any{"beta-users"}, header: "beta", tenant: "default"},

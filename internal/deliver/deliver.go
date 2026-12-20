@@ -1,7 +1,7 @@
 // Package deliver is the worker that sends new messages into kagent sessions:
 // it renders each pending delivery into an envelope and posts it to the
 // any-agents deliver operation, POST <url>/sessions/<id>/messages with
-// {text, idempotency_key}, authenticated by the projected ServiceAccount token.
+// {text, idempotency_key, tenant}, authenticated by the projected ServiceAccount token.
 package deliver
 
 import (
@@ -83,7 +83,7 @@ func (w *Worker) send(ctx context.Context, d engine.Delivery) error {
 		return fmt.Errorf("read deliver.token_file: %w", err)
 	}
 	text := envelope.Render(envelope.Input{Tenant: d.Tenant, Channel: d.Channel, For: d.Member, Messages: d.Messages, Earlier: d.Earlier})
-	body, err := json.Marshal(map[string]string{"text": text, "idempotency_key": d.Key()})
+	body, err := json.Marshal(map[string]string{"text": text, "idempotency_key": d.Key(), "tenant": string(d.Tenant)})
 	if err != nil {
 		return err
 	}
