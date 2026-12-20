@@ -190,7 +190,7 @@ func (e *Engine) query(ctx context.Context, tx *store.Tx, p messages.Principal, 
 func (e *Engine) channelIDs(ctx context.Context, tx *store.Tx, p messages.Principal, names []string) ([]messages.ChannelID, error) {
 	var out []messages.ChannelID
 	if len(names) == 0 {
-		cs, err := tx.Channels(ctx, p.TenantID, p.MemberID(), true)
+		cs, err := tx.Channels(ctx, p.TenantID, p.MemberID(), false, true)
 		for _, c := range cs {
 			out = append(out, c.ID)
 		}

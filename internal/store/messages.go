@@ -11,12 +11,12 @@ import (
 	"github.com/szymonrychu/any-messages/internal/messages"
 )
 
-const channelCols = `id, name, topic, state, kind, created_by, created_at, archived_at`
+const channelCols = `id, name, topic, state, kind, created_by, created_at, archived_at, creator_id, members_only`
 
 func scanChannel(r scanner) (messages.Channel, error) {
 	var c messages.Channel
 	var at nullTS
-	err := r.Scan(&c.ID, &c.Name, &c.Topic, &c.State, &c.Kind, &c.CreatedBy, ts{&c.CreatedAt}, &at)
+	err := r.Scan(&c.ID, &c.Name, &c.Topic, &c.State, &c.Kind, &c.CreatedBy, ts{&c.CreatedAt}, &at, &c.CreatorID, &c.MembersOnly)
 	if at.Valid {
 		c.ArchivedAt = &at.T
 	}
@@ -39,8 +39,8 @@ func (n *nullTS) Scan(v any) error {
 
 // InsertChannel stores a new open channel; a taken name is messages.ErrExists.
 func (tx *Tx) InsertChannel(ctx context.Context, t messages.TenantID, c messages.Channel) (messages.Channel, error) {
-	out, err := scanChannel(tx.row(ctx, `INSERT INTO channels (tenant_id, name, topic, kind, created_by)
-		VALUES (?, ?, ?, ?, ?) RETURNING `+channelCols, t, c.Name, c.Topic, c.Kind, c.CreatedBy))
+	out, err := scanChannel(tx.row(ctx, `INSERT INTO channels (tenant_id, name, topic, kind, created_by, creator_id, members_only)
+		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING `+channelCols, t, c.Name, c.Topic, c.Kind, c.CreatedBy, c.CreatorID, c.MembersOnly))
 	if isUnique(err) {
 		return out, messages.Exists("channel %s", c.Name)
 	}
@@ -53,13 +53,14 @@ func (tx *Tx) ChannelByName(ctx context.Context, t messages.TenantID, name strin
 	return c, notFound(err, messages.NotFound("channel %s", name))
 }
 
-// Channels lists by name the tenant's channels of kind channel and the dms
-// member is a current member of, archived ones only when asked.
-func (tx *Tx) Channels(ctx context.Context, t messages.TenantID, member string, includeArchived bool) ([]messages.Channel, error) {
+// Channels lists by name the tenant's open-to-all channels and the dms and
+// members-only channels member is a current member of, or every channel when
+// all is set, archived ones only when asked.
+func (tx *Tx) Channels(ctx context.Context, t messages.TenantID, member string, all, includeArchived bool) ([]messages.Channel, error) {
 	return collect(ctx, tx, scanChannel, `SELECT `+channelCols+` FROM channels c
-		WHERE tenant_id = ? AND (? OR state = 'open') AND (kind = 'channel' OR EXISTS (SELECT 1 FROM members b
+		WHERE tenant_id = ? AND (? OR state = 'open') AND (? OR (kind = 'channel' AND NOT members_only) OR EXISTS (SELECT 1 FROM members b
 			WHERE b.tenant_id = c.tenant_id AND b.channel_id = c.id AND b.member_id = ? AND b.removed_at IS NULL))
-		ORDER BY name`, t, includeArchived, member)
+		ORDER BY name`, t, includeArchived, all, member)
 }
 
 // SetChannelState moves a channel to state, stamping archived_at on archive

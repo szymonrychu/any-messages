@@ -16,7 +16,7 @@ import (
 // only when asked.
 func (e *Engine) ChannelList(ctx context.Context, p messages.Principal, includeArchived bool) (out []messages.Channel, err error) {
 	err = e.read(ctx, p, messages.RoleRead, func(tx *store.Tx) error {
-		out, err = tx.Channels(ctx, p.TenantID, p.MemberID(), includeArchived)
+		out, err = tx.Channels(ctx, p.TenantID, p.MemberID(), false, includeArchived)
 		return err
 	})
 	return out, err
