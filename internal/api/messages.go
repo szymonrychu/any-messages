@@ -1,8 +1,6 @@
 package api
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -22,18 +20,6 @@ func list[T any](s []T, err error) (any, error) {
 		return nil, err
 	}
 	return items[T]{nonNil(s)}, nil
-}
-
-// decode reads the JSON body of r into v; a malformed body is ErrInvalid.
-func decode(r *http.Request, v any) error {
-	err := json.NewDecoder(r.Body).Decode(v)
-	var tooBig *http.MaxBytesError
-	var refusal *messages.Refusal
-	switch {
-	case err == nil, errors.As(err, &tooBig), errors.As(err, &refusal):
-		return err
-	}
-	return messages.Refused(messages.ErrInvalid, "invalid input: the body is not the JSON this call takes: "+err.Error())
 }
 
 // filterOf reads the 6.4 filters shared by history, wait and the stream:
@@ -122,12 +108,15 @@ func (s *Server) messageRoutes() {
 		return page, err
 	})
 	post("/channels/{name}/messages", created, func(p messages.Principal, r *http.Request) (any, error) {
-		var in messages.Post
+		var in struct {
+			Body     string             `json:"body"`
+			ReplyTo  messages.MessageID `json:"reply_to"`
+			Mentions []string           `json:"mentions"`
+		}
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		in.Channel = r.PathValue("name")
-		return svc.MessagePost(r.Context(), p, in)
+		return svc.MessagePost(r.Context(), p, messages.Post{Channel: r.PathValue("name"), Body: in.Body, ReplyTo: in.ReplyTo, Mentions: in.Mentions})
 	})
 	get("/channels/{name}/threads/{id}", func(p messages.Principal, r *http.Request) (any, error) {
 		id, err := messages.ParseMessageID(r.PathValue("id"))

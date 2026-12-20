@@ -369,9 +369,12 @@ func (s *Service) UnreadSummary(ctx context.Context, _ messages.Principal, menti
 
 // MessagePost implements messages.Service.
 func (s *Service) MessagePost(ctx context.Context, _ messages.Principal, in messages.Post) (m messages.Message, err error) {
-	name := in.Channel
-	in.Channel = ""
-	return m, s.call(ctx, http.MethodPost, channelPath(name, "messages"), nil, in, &m)
+	body := struct {
+		Body     string             `json:"body"`
+		ReplyTo  messages.MessageID `json:"reply_to,omitempty"`
+		Mentions []string           `json:"mentions,omitempty"`
+	}{in.Body, in.ReplyTo, in.Mentions}
+	return m, s.call(ctx, http.MethodPost, channelPath(in.Channel, "messages"), nil, body, &m)
 }
 
 // DMPost implements messages.Service.

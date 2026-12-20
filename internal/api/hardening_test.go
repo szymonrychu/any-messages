@@ -86,6 +86,88 @@ func TestErrorTextsDoNotLeakWrappedDetail(t *testing.T) {
 	}
 }
 
+func TestWritesNeedJSONContentType(t *testing.T) {
+	var called bool
+	f := &messagestest.Fake{ChannelCreateFunc: func(context.Context, messages.Principal, string, string) (messages.Channel, error) {
+		called = true
+		return messages.Channel{Name: "build"}, nil
+	}}
+	url := fakeServer(t, f).URL + "/api/v1/channels"
+	for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded", "application/json; charset=latin1"} {
+		if code, _ := request(t, "POST", url, ct, `{"name":"build"}`, nil); code != 415 || called {
+			t.Errorf("content type %q = %d (called %v), want 415", ct, code, called)
+		}
+	}
+	for _, ct := range []string{"application/json", "application/json; charset=utf-8"} {
+		if code, body := request(t, "POST", url, ct, `{"name":"build"}`, nil); code != 201 {
+			t.Errorf("content type %q = %d %s, want 201", ct, code, body)
+		}
+	}
+}
+
+func TestForeignPageCannotWrite(t *testing.T) {
+	var calls int
+	f := &messagestest.Fake{
+		ChannelArchiveFunc: func(context.Context, messages.Principal, string) (messages.Channel, error) {
+			calls++
+			return messages.Channel{}, nil
+		},
+		MessagePostFunc: func(context.Context, messages.Principal, messages.Post) (messages.Message, error) {
+			calls++
+			return messages.Message{}, nil
+		},
+	}
+	ts := fakeServer(t, f)
+	for _, h := range []map[string]string{
+		{"Sec-Fetch-Site": "cross-site"},
+		{"Sec-Fetch-Site": "same-site"},
+		{"Origin": "https://evil.example"},
+	} {
+		// a body-less POST and a simple-request JSON POST from a page
+		for _, path := range []string{"/api/v1/channels/build/archive", "/api/v1/channels/build/messages"} {
+			if code, _ := request(t, "POST", ts.URL+path, "", "", h); code != 403 {
+				t.Errorf("%v %s = %d, want 403", h, path, code)
+			}
+			if code, _ := request(t, "POST", ts.URL+path, "text/plain", `{"body":"hi"}`, h); code != 403 {
+				t.Errorf("%v %s with a body = %d, want 403", h, path, code)
+			}
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("the service was reached %d times from a foreign page", calls)
+	}
+	same := map[string]string{"Sec-Fetch-Site": "same-origin"}
+	if code, _ := request(t, "POST", ts.URL+"/api/v1/channels/build/archive", "", "", same); code != 200 {
+		t.Errorf("same-origin body-less POST = %d, want 200", code)
+	}
+	if code, _ := request(t, "POST", ts.URL+"/api/v1/channels/build/archive", "", "", nil); code != 200 {
+		t.Errorf("non-browser POST = %d, want 200", code)
+	}
+}
+
+func TestBodyIsOneValidJSONValue(t *testing.T) {
+	var got messages.Post
+	f := &messagestest.Fake{MessagePostFunc: func(_ context.Context, _ messages.Principal, in messages.Post) (messages.Message, error) {
+		got = in
+		return messages.Message{}, nil
+	}}
+	url := fakeServer(t, f).URL + "/api/v1/channels/build/messages"
+	for name, body := range map[string]string{
+		"second value":  `{"body":"a"}{"body":"b"}`,
+		"trailing text": `{"body":"a"} nope`,
+		"unknown field": `{"body":"a","x":1}`,
+		"channel field": `{"body":"a","channel":"other"}`,
+		"no body":       ``,
+	} {
+		if code, _ := request(t, "POST", url, "application/json", body, nil); code != 400 {
+			t.Errorf("%s = %d, want 400", name, code)
+		}
+	}
+	if code, _ := request(t, "POST", url, "application/json", `{"body":"hi","reply_to":"m3"} `, nil); code != 201 || got.Body != "hi" || got.ReplyTo != 3 || got.Channel != "build" {
+		t.Errorf("one value = %d %+v", code, got)
+	}
+}
+
 func TestRefusalsKeepTheirTextKindAndStatus(t *testing.T) {
 	for _, tc := range []struct {
 		kind error

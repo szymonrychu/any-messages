@@ -105,6 +105,7 @@ func (s *Server) failFor(w http.ResponseWriter, r *http.Request, err error, res 
 		tooBig  *http.MaxBytesError
 		subject *messages.SubjectError
 		refusal *messages.Refusal
+		media   unsupportedMedia
 	)
 	body := errorBody{}
 	var code int
@@ -113,6 +114,8 @@ func (s *Server) failFor(w http.ResponseWriter, r *http.Request, err error, res 
 		code, body.Error = http.StatusRequestEntityTooLarge, "request body too large"
 	case errors.Is(err, messages.ErrUnauthenticated):
 		code, body.Error = http.StatusUnauthorized, "unauthenticated"
+	case errors.As(err, &media):
+		code, body.Error = http.StatusUnsupportedMediaType, media.Error()
 	case errors.As(err, &refusal) && refusal.Kind != nil:
 		code, body.Error, body.Kind, body.Detail = refusalStatus(refusal.Kind), refusal.Text, "refused", refusal
 	case errors.As(err, &subject) && (errors.Is(subject, messages.ErrNotFound) || errors.Is(subject, messages.ErrExists)):
