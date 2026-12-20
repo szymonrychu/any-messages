@@ -113,3 +113,87 @@ func TestChannelInviteRefusesASessionBoundElsewhere(t *testing.T) {
 	_, err = e.ChannelInvite(ctx, admin, "build", "unknown", "")
 	wantErr(t, err, messages.ErrNotFound)
 }
+
+func TestServicePrincipalManagesOnlyItsOwnRooms(t *testing.T) {
+	e := newEngine(t)
+	ctx := t.Context()
+	admin := who(tenantA, "adm")
+	svc := messages.Principal{Subject: "svc-sub", TenantID: tenantA, Service: true}
+	if _, err := e.ChannelCreate(ctx, admin, "ops", ""); err != nil {
+		t.Fatal(err)
+	}
+	room, err := e.ChannelCreate(ctx, svc, "spawn-x-1", "")
+	if err != nil || !room.MembersOnly || room.CreatorID != "svc-sub" {
+		t.Fatalf("create: %+v %v", room, err)
+	}
+	again, err := e.ChannelCreate(ctx, svc, "spawn-x-1", "")
+	if err != nil || again.ID != room.ID {
+		t.Fatalf("second create: %+v %v", again, err)
+	}
+	_, err = e.ChannelCreate(ctx, svc, "ops", "")
+	wantErr(t, err, messages.ErrExists)
+	if _, err := e.ChannelInvite(ctx, svc, "spawn-x-1", "s1", messages.TriggerAll); err != nil {
+		t.Fatalf("invite: %v", err)
+	}
+	if err := e.ChannelRemove(ctx, svc, "spawn-x-1", "session:s1"); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if _, err := e.ChannelInvite(ctx, svc, "spawn-x-1", "s1", messages.TriggerAll); err != nil {
+		t.Fatalf("re-invite: %v", err)
+	}
+	if _, err := e.ChannelArchive(ctx, svc, "spawn-x-1"); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	_, err = e.ChannelInvite(ctx, svc, "ops", "s1", "")
+	wantErr(t, err, messages.ErrForbidden)
+	wantErr(t, e.ChannelRemove(ctx, svc, "ops", "session:s1"), messages.ErrForbidden)
+	_, err = e.ChannelArchive(ctx, svc, "ops")
+	wantErr(t, err, messages.ErrForbidden)
+	_, err = e.ChannelList(ctx, svc, false)
+	wantErr(t, err, messages.ErrForbidden)
+	_, err = e.ChannelHistory(ctx, svc, messages.Filter{Channels: []string{"spawn-x-1"}})
+	wantErr(t, err, messages.ErrForbidden)
+}
+
+func TestMembersOnlyRoomIsHiddenFromOutsiders(t *testing.T) {
+	e := newEngine(t, func(c *config.Config) {
+		c.Tenancy.Tenants = []config.TenantConfig{{Name: string(tenantA), Groups: []string{"g"}}}
+	})
+	ctx := t.Context()
+	svc := messages.Principal{Subject: "svc-sub", TenantID: tenantA, Service: true}
+	in, other, out, admin := agent(tenantA, "kagent/a", "s-in"), agent(tenantA, "kagent/b", "s-other"), agent(tenantA, "kagent/c", "s-out"), who(tenantA, "adm")
+	if _, err := e.ChannelCreate(ctx, svc, "spawn-x-1", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"s-in", "s-other"} {
+		if _, err := e.ChannelInvite(ctx, svc, "spawn-x-1", s, messages.TriggerAll); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := e.ChannelHistory(ctx, out, messages.Filter{Channels: []string{"spawn-x-1"}})
+	wantErr(t, err, messages.ErrNotFound)
+	_, err = e.MessagePost(ctx, out, messages.Post{Channel: "spawn-x-1", Body: "hi"})
+	wantErr(t, err, messages.ErrNotFound)
+	for name, p := range map[string]messages.Principal{"outsider": out, "member": in, "admin": admin} {
+		cs, err := e.ChannelList(ctx, p, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if seen := len(cs) == 1; seen != (name != "outsider") {
+			t.Errorf("%s sees %d channels", name, len(cs))
+		}
+	}
+	if _, err := e.ChannelHistory(ctx, in, messages.Filter{Channels: []string{"spawn-x-1"}}); err != nil {
+		t.Fatalf("member history: %v", err)
+	}
+	if _, err := e.ChannelHistory(ctx, admin, messages.Filter{Channels: []string{"spawn-x-1"}}); err != nil {
+		t.Fatalf("admin history: %v", err)
+	}
+	if _, err := e.MessagePost(ctx, in, messages.Post{Channel: "spawn-x-1", Body: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	due, err := e.PendingDeliveries(ctx, time.Now())
+	if err != nil || len(due) != 1 || due[0].Member != other.MemberID() {
+		t.Fatalf("deliveries %+v (%v)", due, err)
+	}
+}

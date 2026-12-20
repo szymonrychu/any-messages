@@ -61,7 +61,7 @@ func (e *Engine) LocalPrincipal() messages.Principal {
 
 // Resolve sets Admin when p holds the admin role of its tenant.
 func (e *Engine) Resolve(p messages.Principal) messages.Principal {
-	p.Admin = e.access(p.TenantID).Allows(p, messages.RoleAdmin)
+	p.Admin = e.isAdmin(p)
 	return p
 }
 
@@ -90,6 +90,10 @@ func (e *Engine) access(t messages.TenantID) messages.Access {
 		}
 	}
 	return accessOf(a)
+}
+
+func (e *Engine) isAdmin(p messages.Principal) bool {
+	return e.access(p.TenantID).Allows(p, messages.RoleAdmin)
 }
 
 func accessOf(a config.Access) messages.Access {

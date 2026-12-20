@@ -9,11 +9,11 @@ import (
 	"github.com/szymonrychu/any-messages/internal/store"
 )
 
-// channel is the channel called name as p may see it: a dm is not found for
-// anyone but its members and an admin.
+// channel is the channel called name as p may see it: a dm or members-only
+// channel is not found for anyone but its members and an admin.
 func (e *Engine) channel(ctx context.Context, tx *store.Tx, p messages.Principal, name string) (messages.Channel, error) {
 	c, err := tx.ChannelByName(ctx, p.TenantID, name)
-	if err != nil || c.Kind != messages.KindDM || e.access(p.TenantID).Allows(p, messages.RoleAdmin) {
+	if err != nil || (c.Kind != messages.KindDM && !c.MembersOnly) || e.isAdmin(p) {
 		return c, err
 	}
 	ok, err := tx.IsMember(ctx, p.TenantID, c.ID, p.MemberID())

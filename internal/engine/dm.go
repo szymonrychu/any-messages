@@ -42,7 +42,7 @@ func (e *Engine) DMPost(ctx context.Context, p messages.Principal, member, body 
 		name := dmName(self.ID, other.ID)
 		c, err := tx.ChannelByName(ctx, p.TenantID, name)
 		if errors.Is(err, messages.ErrNotFound) {
-			if c, err = tx.InsertChannel(ctx, p.TenantID, messages.Channel{Name: name, Kind: messages.KindDM, CreatedBy: p.By()}); err != nil {
+			if c, err = tx.InsertChannel(ctx, p.TenantID, messages.Channel{Name: name, Kind: messages.KindDM, CreatedBy: p.By(), CreatorID: p.Subject}); err != nil {
 				return err
 			}
 			for _, mb := range []messages.Member{self, {ID: other.ID, Name: other.Name, Kind: other.Kind, Trigger: messages.TriggerMention}} {
