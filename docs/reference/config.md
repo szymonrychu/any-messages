@@ -24,7 +24,7 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_MESSAGE
 | `tenancy.tenants[].access.readers` | YAML only | list of string |  | Groups allowed to read messages. |
 | `tenancy.tenants[].access.members` | YAML only | list of string |  | Groups allowed to post messages and to set their own read cursors and triggers. |
 | `tenancy.tenants[].access.admins` | YAML only | list of string |  | Groups with every role. |
-| `tenancy.agents.<name>` | `ANY_MESSAGES_TENANCY__AGENTS__<NAME>` | string |  | Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are. |
+| `tenancy.agents.<name>` | `ANY_MESSAGES_TENANCY__AGENTS__<NAME>` | struct |  | Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant name, or to a list of {tenant, role} (role read or write): then the tenant is the project its session is bound to, which must be in the list, and role read gives the reader role, write the member role. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are. |
 | `access.readers` | `ANY_MESSAGES_ACCESS__READERS` | list of string |  | Groups allowed to read messages. |
 | `access.members` | `ANY_MESSAGES_ACCESS__MEMBERS` | list of string |  | Groups allowed to post messages and to set their own read cursors and triggers. |
 | `access.admins` | `ANY_MESSAGES_ACCESS__ADMINS` | list of string |  | Groups with every role. |

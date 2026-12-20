@@ -28,3 +28,11 @@ func TestAccessAllows(t *testing.T) {
 		t.Error("unknown role must be denied")
 	}
 }
+
+func TestReadOnlySessionReadsButDoesNotPost(t *testing.T) {
+	var a Access
+	p := Principal{Session: "s1", ReadOnly: true}
+	if !a.Allows(p, RoleRead) || a.Allows(p, RoleMember) || a.Allows(p, RoleAdmin) {
+		t.Fatalf("read-only session: read=%v member=%v", a.Allows(p, RoleRead), a.Allows(p, RoleMember))
+	}
+}

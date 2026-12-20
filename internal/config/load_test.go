@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -124,5 +125,35 @@ func TestDataDirMovesDefaultDatabase(t *testing.T) {
 	}
 	if want := migrations.FileURI(filepath.Join(dir, "any-messages.db")); cfg.Database.URL != want {
 		t.Errorf("database.url = %q, want %q", cfg.Database.URL, want)
+	}
+}
+
+func TestTenancyAgentsTakeATenantOrAListOfGrants(t *testing.T) {
+	cfg, _, err := config.Load(config.Options{Path: writeYAML(t, `
+tenancy:
+  tenants:
+    - {name: a, groups: [g]}
+    - {name: b, groups: [g]}
+  agents:
+    kagent/fixed: a
+    kagent/global:
+      - {tenant: a, role: write}
+      - {tenant: b, role: read}
+`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]config.AgentTenants{
+		"kagent/fixed":  {Tenant: "a"},
+		"kagent/global": {Grants: []config.AgentGrant{{Tenant: "a", Role: "write"}, {Tenant: "b", Role: "read"}}},
+	}
+	if !reflect.DeepEqual(cfg.Tenancy.Agents, want) {
+		t.Fatalf("agents = %+v", cfg.Tenancy.Agents)
+	}
+	for _, bad := range []string{"[{tenant: a, role: admin}]", "[{tenant: a, role: read}, {tenant: a, role: write}]", "[]", "[{role: read}]"} {
+		_, _, err := config.Load(config.Options{Path: writeYAML(t, "tenancy:\n  agents:\n    kagent/x: "+bad+"\n")})
+		if err == nil || !strings.Contains(err.Error(), "tenancy.agents") {
+			t.Errorf("%s: got %v", bad, err)
+		}
 	}
 }

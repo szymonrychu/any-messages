@@ -3,7 +3,9 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -11,6 +13,7 @@ import (
 	"github.com/szymonrychu/any-messages/internal/config"
 	"github.com/szymonrychu/any-messages/internal/kagent"
 	"github.com/szymonrychu/any-messages/internal/messages"
+	"github.com/szymonrychu/any-messages/internal/scope"
 )
 
 // AgentAudience is the audience a kagent actorJwt must carry for any-messages.
@@ -50,11 +53,14 @@ func bearer(r *http.Request) string {
 type Actors struct {
 	Resolver AgentResolver
 	Tenancy  config.Tenancy
+	Scope    scope.Source
 }
 
 // Authenticate is an api.Authenticator. The principal is named
 // "<namespace>/<agent>", carries the session (member id "session:<id>"), no
-// groups and so the member role only, in the agent's tenant (AgentTenant).
+// groups and so the member role only, in the agent's tenant (AgentTenant); an
+// agent mapped to a list of grants is in the tenant of its session's project,
+// which a grant must name, with the reader role for a read grant.
 func (a Actors) Authenticate(r *http.Request) (messages.Principal, error) {
 	raw := bearer(r)
 	if raw == "" {
@@ -71,9 +77,32 @@ func (a Actors) Authenticate(r *http.Request) (messages.Principal, error) {
 		return messages.Principal{}, messages.Refused(messages.ErrUnavailable, "the identity of the agent cannot be checked")
 	}
 	agent := id.Namespace + "/" + id.Name
-	tenant, err := AgentTenant(a.Tenancy, agent)
+	p := messages.Principal{Subject: "session:" + id.Session, Name: agent, Session: id.Session, Groups: []string{}}
+	if grants := a.Tenancy.Agents[agent].Grants; len(grants) > 0 {
+		p.TenantID, p.ReadOnly, err = a.bound(r.Context(), agent, id, grants)
+	} else {
+		p.TenantID, err = AgentTenant(a.Tenancy, agent)
+	}
 	if err != nil {
 		return messages.Principal{}, err
 	}
-	return messages.Principal{Subject: "session:" + id.Session, Name: agent, Session: id.Session, TenantID: tenant, Groups: []string{}}, nil
+	return p, nil
+}
+
+func (a Actors) bound(ctx context.Context, agent string, id kagent.Identity, grants []config.AgentGrant) (messages.TenantID, bool, error) {
+	if a.Scope == nil {
+		return "", false, messages.Refused(messages.ErrUnavailable, "the project of the session cannot be checked")
+	}
+	project, err := a.Scope.Project(ctx, id.Session, id.ExpiresAt)
+	switch {
+	case errors.Is(err, scope.ErrUnknownSession):
+		return "", false, messages.Refused(messages.ErrForbidden, fmt.Sprintf("session of agent %s is not bound to a project", agent))
+	case err != nil:
+		return "", false, messages.Refused(messages.ErrUnavailable, "the project of the session cannot be checked")
+	}
+	i := slices.IndexFunc(grants, func(g config.AgentGrant) bool { return g.Tenant == project })
+	if i < 0 || !declared(a.Tenancy, project) {
+		return "", false, messages.Refused(messages.ErrForbidden, fmt.Sprintf("agent %s has no grant in project %s", agent, project))
+	}
+	return messages.TenantID(project), grants[i].Role == "read", nil
 }

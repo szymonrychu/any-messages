@@ -24,6 +24,7 @@ import (
 	"github.com/szymonrychu/any-messages/internal/mcpserver"
 	"github.com/szymonrychu/any-messages/internal/messages"
 	"github.com/szymonrychu/any-messages/internal/ragpush"
+	"github.com/szymonrychu/any-messages/internal/scope"
 )
 
 // WithOnListen registers a callback that serve calls with the bound address
@@ -78,7 +79,13 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 			return err
 		}
 	}
-	e, err := engine.New(ctx, cfg, tenant)
+	var ps scope.Source
+	var eopts []engine.Option
+	if cfg.Deliver.URL != "" {
+		ps = scope.New(cfg.Deliver.URL, cfg.Deliver.TokenFile)
+		eopts = append(eopts, engine.WithScope(ps))
+	}
+	e, err := engine.New(ctx, cfg, tenant, eopts...)
 	if err != nil {
 		return err
 	}
@@ -116,7 +123,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		}
 		defer func() { err = errors.Join(err, kc.Close()) }()
 		agents := api.New(api.Options{Log: log, Ready: e.Ping, MCP: mcpserver.Handler(e, principalOf, log, mcpserver.Options{}),
-			Auth: auth.Actors{Resolver: kc.AgentResolver(auth.AgentAudience), Tenancy: cfg.Tenancy}.Authenticate})
+			Auth: auth.Actors{Resolver: kc.AgentResolver(auth.AgentAudience), Tenancy: cfg.Tenancy, Scope: ps}.Authenticate})
 		only := http.NewServeMux()
 		only.Handle(api.MCPPath, agents.Handler())
 		aln, lerr := net.Listen("tcp", cfg.Server.AgentsListen)

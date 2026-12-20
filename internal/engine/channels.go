@@ -2,10 +2,13 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/szymonrychu/any-messages/internal/messages"
+	"github.com/szymonrychu/any-messages/internal/scope"
 	"github.com/szymonrychu/any-messages/internal/store"
 )
 
@@ -80,11 +83,30 @@ func (e *Engine) ChannelInvite(ctx context.Context, p messages.Principal, channe
 		if err != nil {
 			return err
 		}
+		if err := e.checkBinding(ctx, p.TenantID, session); err != nil {
+			return err
+		}
 		id := messages.Principal{Session: session}.MemberID()
 		m, err = tx.InviteMember(ctx, p.TenantID, c.ID, messages.Member{ID: id, Name: id, Kind: messages.SenderAgent, Trigger: trigger})
 		return err
 	})
 	return m, err
+}
+
+func (e *Engine) checkBinding(ctx context.Context, tenant messages.TenantID, session string) error {
+	if e.scope == nil {
+		return nil
+	}
+	project, err := e.scope.Project(ctx, session, time.Time{})
+	switch {
+	case errors.Is(err, scope.ErrUnknownSession):
+		return messages.NotFound("session %s", session)
+	case err != nil:
+		return messages.Refused(messages.ErrUnavailable, "the project of the session cannot be checked")
+	case project != string(tenant):
+		return messages.Refused(messages.ErrForbidden, fmt.Sprintf("forbidden: session %s is bound to project %s, not to tenant %s", session, project, tenant))
+	}
+	return nil
 }
 
 // ChannelRemove ends the membership of member (a member id); admin only.

@@ -19,20 +19,22 @@ var Roles = []Role{RoleRead, RoleMember, RoleAdmin}
 type Access struct{ Readers, Members, Admins []string }
 
 // Allows reports whether p holds role r. Admin implies member; member implies
-// read. A kagent session is a member whatever its groups.
+// read. A kagent session is a member whatever its groups, unless it is
+// read-only: then it only reads.
 func (a Access) Allows(p Principal, r Role) bool {
 	in := func(groups []string) bool {
 		return slices.ContainsFunc(p.Groups, func(g string) bool { return slices.Contains(groups, g) })
 	}
 	admin := p.Admin || p.AllGroups || in(a.Admins)
-	member := admin || p.Session != "" || in(a.Members)
+	session := p.Session != ""
+	member := admin || session && !p.ReadOnly || in(a.Members)
 	switch r {
 	case RoleAdmin:
 		return admin
 	case RoleMember:
 		return member
 	case RoleRead:
-		return member || in(a.Readers)
+		return member || session || in(a.Readers)
 	}
 	return false
 }

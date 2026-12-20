@@ -125,3 +125,11 @@ func TestAgentClientsConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestServeNeedsDeliverForSessionBoundAgents(t *testing.T) {
+	c := config.Default()
+	c.Tenancy.Agents = map[string]config.AgentTenants{"kagent/x": {Grants: []config.AgentGrant{{Tenant: "a", Role: "read"}}}}
+	if err := c.ValidateServe(); err == nil || !strings.Contains(err.Error(), "deliver.url") {
+		t.Fatalf("got %v", err)
+	}
+}
