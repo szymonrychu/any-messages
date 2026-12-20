@@ -52,13 +52,16 @@ func (s *Server) routes() {
 	const v1 = "/api/v1"
 	get := func(pattern string, c call) { s.handle("GET "+v1+pattern, http.StatusOK, c) }
 
-	get("/whoami", func(p messages.Principal, r *http.Request) (any, error) {
-		roles, err := svc.Roles(r.Context(), p)
-		if err != nil {
-			return nil, err
-		}
-		return messages.Whoami{Principal: p, Roles: nonNil(roles)}, nil
-	})
+	if svc != nil {
+		get("/whoami", func(p messages.Principal, r *http.Request) (any, error) {
+			roles, err := svc.Roles(r.Context(), p)
+			if err != nil {
+				return nil, err
+			}
+			return messages.Whoami{Principal: p, Roles: nonNil(roles)}, nil
+		})
+		s.messageRoutes()
+	}
 
 	identify := s.o.Identify
 	if identify == nil {

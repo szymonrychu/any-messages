@@ -5,6 +5,7 @@
 package client
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +32,8 @@ const (
 	// Client.Timeout is set.
 	connectTimeout = 30 * time.Second
 	headerTimeout  = 5 * time.Minute
+	// maxEvent bounds one line of the stream: a message of the largest body.
+	maxEvent = 1 << 20
 )
 
 // Service is an messages.Service backed by a remote instance.
@@ -269,77 +273,182 @@ func (s *Service) Roles(ctx context.Context, _ messages.Principal) ([]messages.R
 	return w.Roles, err
 }
 
-// ChannelList is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelList(_ context.Context, _ messages.Principal, _ bool) ([]messages.Channel, error) {
-	return nil, messages.ErrNotImplemented
+// query is the URL form of the 6.4 filters, as the API reads them.
+func query(f messages.Filter) url.Values {
+	q := url.Values{}
+	for _, c := range f.Channels {
+		q.Add("channel", c)
+	}
+	set := func(k, v string) {
+		if v != "" {
+			q.Set(k, v)
+		}
+	}
+	set("sender", f.Sender)
+	if f.MentionsOnly {
+		q.Set("mentions_only", "true")
+	}
+	if f.Thread != 0 {
+		q.Set("thread", f.Thread.String())
+	}
+	set("since", f.After.String())
+	set("before", f.Before.String())
+	if f.Limit > 0 {
+		q.Set("limit", strconv.Itoa(f.Limit))
+	}
+	return q
 }
 
-// ChannelHistory is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelHistory(_ context.Context, _ messages.Principal, _ messages.Filter) (messages.Page, error) {
-	return messages.Page{}, messages.ErrNotImplemented
+// channelPath is /channels/<name> plus the escaped parts.
+func channelPath(name string, parts ...string) string {
+	p := "/channels/" + url.PathEscape(name)
+	for _, s := range parts {
+		p += "/" + url.PathEscape(s)
+	}
+	return p
 }
 
-// MessageWait is not served by a remote instance: its HTTP route does not exist.
-func (*Service) MessageWait(_ context.Context, _ messages.Principal, _ messages.Filter, _ time.Duration) (messages.Page, error) {
-	return messages.Page{}, messages.ErrNotImplemented
+// items is the JSON of every list.
+type items[T any] struct {
+	Items []T `json:"items"`
 }
 
-// ChannelMembers is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelMembers(_ context.Context, _ messages.Principal, _ string) ([]messages.Member, error) {
-	return nil, messages.ErrNotImplemented
+func (s *Service) list(ctx context.Context, path string, q url.Values, out any) error {
+	return s.call(ctx, http.MethodGet, path, q, nil, out)
 }
 
-// ThreadGet is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ThreadGet(_ context.Context, _ messages.Principal, _ string, _ messages.MessageID, _ messages.Filter) (messages.Thread, error) {
-	return messages.Thread{}, messages.ErrNotImplemented
+// ChannelList implements messages.Service.
+func (s *Service) ChannelList(ctx context.Context, _ messages.Principal, includeArchived bool) ([]messages.Channel, error) {
+	var out items[messages.Channel]
+	q := url.Values{}
+	if includeArchived {
+		q.Set("include_archived", "true")
+	}
+	return out.Items, s.list(ctx, "/channels", q, &out)
 }
 
-// UnreadSummary is not served by a remote instance: its HTTP route does not exist.
-func (*Service) UnreadSummary(_ context.Context, _ messages.Principal, _ bool) ([]messages.Unread, error) {
-	return nil, messages.ErrNotImplemented
+// ChannelHistory implements messages.Service for exactly one channel.
+func (s *Service) ChannelHistory(ctx context.Context, _ messages.Principal, f messages.Filter) (page messages.Page, err error) {
+	if len(f.Channels) != 1 {
+		return page, messages.Refused(messages.ErrInvalid, "invalid input: name one channel")
+	}
+	name := f.Channels[0]
+	f.Channels = nil
+	return page, s.list(ctx, channelPath(name, "messages"), query(f), &page)
 }
 
-// MessagePost is not served by a remote instance: its HTTP route does not exist.
-func (*Service) MessagePost(_ context.Context, _ messages.Principal, _ messages.Post) (messages.Message, error) {
-	return messages.Message{}, messages.ErrNotImplemented
+// MessageWait implements messages.Service.
+func (s *Service) MessageWait(ctx context.Context, _ messages.Principal, f messages.Filter, timeout time.Duration) (page messages.Page, err error) {
+	q := query(f)
+	if timeout > 0 {
+		q.Set("timeout_s", strconv.Itoa(int(timeout.Seconds())))
+	}
+	return page, s.list(ctx, "/wait", q, &page)
 }
 
-// DMPost is not served by a remote instance: its HTTP route does not exist.
-func (*Service) DMPost(_ context.Context, _ messages.Principal, _, _ string) (messages.Message, error) {
-	return messages.Message{}, messages.ErrNotImplemented
+// ChannelMembers implements messages.Service.
+func (s *Service) ChannelMembers(ctx context.Context, _ messages.Principal, channel string) ([]messages.Member, error) {
+	var out items[messages.Member]
+	return out.Items, s.list(ctx, channelPath(channel, "members"), nil, &out)
 }
 
-// ChannelMark is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelMark(_ context.Context, _ messages.Principal, _ string, _ messages.Cursor) error {
-	return messages.ErrNotImplemented
+// ThreadGet implements messages.Service.
+func (s *Service) ThreadGet(ctx context.Context, _ messages.Principal, channel string, id messages.MessageID, f messages.Filter) (t messages.Thread, err error) {
+	return t, s.list(ctx, channelPath(channel, "threads", id.String()), query(f), &t)
 }
 
-// ChannelSubscribe is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelSubscribe(_ context.Context, _ messages.Principal, _, _ string) (messages.Member, error) {
-	return messages.Member{}, messages.ErrNotImplemented
+// UnreadSummary implements messages.Service.
+func (s *Service) UnreadSummary(ctx context.Context, _ messages.Principal, mentionsOnly bool) ([]messages.Unread, error) {
+	var out items[messages.Unread]
+	q := url.Values{}
+	if mentionsOnly {
+		q.Set("mentions_only", "true")
+	}
+	return out.Items, s.list(ctx, "/unread", q, &out)
 }
 
-// ChannelCreate is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelCreate(_ context.Context, _ messages.Principal, _, _ string) (messages.Channel, error) {
-	return messages.Channel{}, messages.ErrNotImplemented
+// MessagePost implements messages.Service.
+func (s *Service) MessagePost(ctx context.Context, _ messages.Principal, in messages.Post) (m messages.Message, err error) {
+	name := in.Channel
+	in.Channel = ""
+	return m, s.call(ctx, http.MethodPost, channelPath(name, "messages"), nil, in, &m)
 }
 
-// ChannelArchive is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelArchive(_ context.Context, _ messages.Principal, _ string) (messages.Channel, error) {
-	return messages.Channel{}, messages.ErrNotImplemented
+// DMPost implements messages.Service.
+func (s *Service) DMPost(ctx context.Context, _ messages.Principal, member, body string) (m messages.Message, err error) {
+	in := map[string]string{"member": member, "body": body}
+	return m, s.call(ctx, http.MethodPost, "/dms", nil, in, &m)
 }
 
-// ChannelUnarchive is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelUnarchive(_ context.Context, _ messages.Principal, _ string) (messages.Channel, error) {
-	return messages.Channel{}, messages.ErrNotImplemented
+// ChannelMark implements messages.Service.
+func (s *Service) ChannelMark(ctx context.Context, _ messages.Principal, channel string, cursor messages.Cursor) error {
+	return s.call(ctx, http.MethodPost, channelPath(channel, "mark"), nil, map[string]messages.Cursor{"cursor": cursor}, nil)
 }
 
-// ChannelInvite is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelInvite(_ context.Context, _ messages.Principal, _, _, _ string) (messages.Member, error) {
-	return messages.Member{}, messages.ErrNotImplemented
+// ChannelSubscribe implements messages.Service.
+func (s *Service) ChannelSubscribe(ctx context.Context, _ messages.Principal, channel, trigger string) (m messages.Member, err error) {
+	return m, s.call(ctx, http.MethodPost, channelPath(channel, "subscription"), nil, map[string]string{"trigger": trigger}, &m)
 }
 
-// ChannelRemove is not served by a remote instance: its HTTP route does not exist.
-func (*Service) ChannelRemove(_ context.Context, _ messages.Principal, _, _ string) error {
-	return messages.ErrNotImplemented
+// ChannelCreate implements messages.Service.
+func (s *Service) ChannelCreate(ctx context.Context, _ messages.Principal, name, topic string) (c messages.Channel, err error) {
+	return c, s.call(ctx, http.MethodPost, "/channels", nil, map[string]string{"name": name, "topic": topic}, &c)
+}
+
+// ChannelArchive implements messages.Service.
+func (s *Service) ChannelArchive(ctx context.Context, _ messages.Principal, name string) (c messages.Channel, err error) {
+	return c, s.call(ctx, http.MethodPost, channelPath(name, "archive"), nil, nil, &c)
+}
+
+// ChannelUnarchive implements messages.Service.
+func (s *Service) ChannelUnarchive(ctx context.Context, _ messages.Principal, name string) (c messages.Channel, err error) {
+	return c, s.call(ctx, http.MethodPost, channelPath(name, "unarchive"), nil, nil, &c)
+}
+
+// ChannelInvite implements messages.Service.
+func (s *Service) ChannelInvite(ctx context.Context, _ messages.Principal, channel, session, trigger string) (m messages.Member, err error) {
+	in := map[string]string{"session": session, "trigger": trigger}
+	return m, s.call(ctx, http.MethodPost, channelPath(channel, "members"), nil, in, &m)
+}
+
+// ChannelRemove implements messages.Service.
+func (s *Service) ChannelRemove(ctx context.Context, _ messages.Principal, channel, member string) error {
+	return s.call(ctx, http.MethodDelete, channelPath(channel, "members", member), nil, nil, nil)
+}
+
+// Stream reads /api/v1/stream with the filters of f from f.After and calls fn
+// with every message, in order, until the server ends the stream (nil), the
+// connection breaks, ctx ends or fn fails.
+func (s *Service) Stream(ctx context.Context, f messages.Filter, fn func(messages.Message) error) error {
+	f.Before, f.Limit = 0, 0
+	resp, err := s.send(ctx, http.MethodGet, "/stream", query(f), nil, "")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(nil, maxEvent)
+	event, data := "", ""
+	for sc.Scan() {
+		field, value, _ := strings.Cut(sc.Text(), ":")
+		value = strings.TrimPrefix(value, " ")
+		switch field {
+		case "event":
+			event = value
+		case "data":
+			data += value
+		case "":
+			if event == "message" && data != "" {
+				var m messages.Message
+				if err := json.Unmarshal([]byte(data), &m); err != nil {
+					return fmt.Errorf("stream event: %w", err)
+				}
+				if err := fn(m); err != nil {
+					return err
+				}
+			}
+			event, data = "", ""
+		}
+	}
+	return sc.Err()
 }
