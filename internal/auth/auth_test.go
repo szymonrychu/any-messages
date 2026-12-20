@@ -18,6 +18,7 @@ import (
 	"github.com/szymonrychu/any-messages/internal/auth/authtest"
 	"github.com/szymonrychu/any-messages/internal/config"
 	"github.com/szymonrychu/any-messages/internal/messages"
+	"github.com/szymonrychu/any-messages/internal/scope"
 )
 
 func same(p messages.Principal) messages.Principal { return p }
@@ -471,5 +472,48 @@ func TestPreferredUsernameIsAPlainName(t *testing.T) {
 				t.Fatalf("person By %q equals agent By %q", p.By(), agent.By())
 			}
 		})
+	}
+}
+
+type fakeScope map[string]string
+
+func (f fakeScope) Project(_ context.Context, session string, _ time.Time) (string, error) {
+	if p, ok := f[session]; ok {
+		return p, nil
+	}
+	return "", scope.ErrUnknownSession
+}
+
+func TestAgentBoundToAProjectTakesItsTenantAndRoleFromTheSessionScope(t *testing.T) {
+	iss := authtest.New(t)
+	tenancy := config.Tenancy{DefaultTenant: "default",
+		Tenants: []config.TenantConfig{{Name: "a", Groups: []string{"g"}}, {Name: "b", Groups: []string{"g"}}, {Name: "c", Groups: []string{"g"}}},
+		Agents:  map[string]config.AgentTenants{"agents/chat": {Grants: []config.AgentGrant{{Tenant: "a", Role: "write"}, {Tenant: "b", Role: "read"}}}}}
+	actor := iss.Token(t, map[string]any{"sub": "actor/agents/chat", "aud": []any{"any-messages", "kagent-agent-info"}})
+	sessions := map[string]string{"sa": "a", "sb": "b", "sc": "c", "sg": "global", "sx": "a"}
+	authenticate := func(session string) (messages.Principal, error) {
+		resolver := fakeResolver{actor: {Namespace: "agents", Name: "chat", Session: session}}
+		r, _ := http.NewRequest("POST", "http://any-messages/mcp", nil)
+		r.Header.Set("Authorization", "Bearer "+actor)
+		return auth.Actors{Resolver: resolver, Tenancy: tenancy, Scope: fakeScope(sessions)}.Authenticate(r)
+	}
+	var acc messages.Access
+
+	p, err := authenticate("sa")
+	if err != nil || p.TenantID != "a" || !acc.Allows(p, messages.RoleMember) {
+		t.Fatalf("write grant: %+v, %v", p, err)
+	}
+	p, err = authenticate("sb")
+	if err != nil || p.TenantID != "b" || !acc.Allows(p, messages.RoleRead) || acc.Allows(p, messages.RoleMember) {
+		t.Fatalf("read grant: %+v, %v", p, err)
+	}
+	for _, session := range []string{"sc", "sg"} {
+		if _, err := authenticate(session); !errors.Is(err, messages.ErrForbidden) {
+			t.Errorf("session bound to %q: err = %v, want forbidden", sessions[session], err)
+		}
+	}
+	delete(sessions, "sx")
+	if _, err := authenticate("sx"); !errors.Is(err, messages.ErrForbidden) {
+		t.Errorf("unknown session: err = %v, want forbidden", err)
 	}
 }

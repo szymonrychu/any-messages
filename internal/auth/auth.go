@@ -412,19 +412,29 @@ func (f *keysFloor) RoundTrip(r *http.Request) (*http.Response, error) {
 // default_tenant when none is declared); unmapped, the one declared tenant,
 // or default_tenant when none is declared. Anything else is
 // messages.ErrForbidden, so an unmapped agent never lands in a tenant by
-// accident.
+// accident. An agent whose entry is a list takes its tenant from the project
+// of its session (Actors), never from here.
 func AgentTenant(t config.Tenancy, agent string) (messages.TenantID, error) {
-	name, mapped := t.Agents[agent]
+	entry, mapped := t.Agents[agent]
+	name := entry.Tenant
 	switch {
+	case len(entry.Grants) > 0:
+		return "", messages.Refused(messages.ErrForbidden, fmt.Sprintf("agent %s takes its tenant from the project of its session", agent))
 	case !mapped && len(t.Tenants) == 0:
 		return messages.TenantID(t.DefaultTenant), nil
 	case !mapped && len(t.Tenants) == 1:
 		return messages.TenantID(t.Tenants[0].Name), nil
 	case !mapped:
 		return "", messages.Refused(messages.ErrForbidden, fmt.Sprintf("agent %s is not mapped to a tenant in tenancy.agents", agent))
-	case len(t.Tenants) == 0 && name == t.DefaultTenant,
-		slices.ContainsFunc(t.Tenants, func(tc config.TenantConfig) bool { return tc.Name == name }):
+	case declared(t, name):
 		return messages.TenantID(name), nil
 	}
 	return "", messages.Refused(messages.ErrForbidden, fmt.Sprintf("agent %s is mapped to tenant %s, which is not declared", agent, name))
+}
+
+func declared(t config.Tenancy, name string) bool {
+	if len(t.Tenants) == 0 {
+		return name == t.DefaultTenant
+	}
+	return slices.ContainsFunc(t.Tenants, func(tc config.TenantConfig) bool { return tc.Name == name })
 }

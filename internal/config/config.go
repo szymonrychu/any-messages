@@ -90,9 +90,19 @@ type Claims struct {
 
 // Tenancy configures tenant derivation.
 type Tenancy struct {
-	DefaultTenant string            `koanf:"default_tenant" yaml:"default_tenant"` // Tenant used when no tenants are declared.
-	Tenants       []TenantConfig    `koanf:"tenants" yaml:"tenants"`               // Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one.
-	Agents        map[string]string `koanf:"agents" yaml:"agents"`                 // Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are.
+	DefaultTenant string                  `koanf:"default_tenant" yaml:"default_tenant"` // Tenant used when no tenants are declared.
+	Tenants       []TenantConfig          `koanf:"tenants" yaml:"tenants"`               // Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one.
+	Agents        map[string]AgentTenants `koanf:"agents" yaml:"agents"`                 // Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant name, or to a list of {tenant, role} (role read or write): then the tenant is the project its session is bound to, which must be in the list, and role read gives the reader role, write the member role. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are.
+}
+
+type AgentTenants struct {
+	Tenant string
+	Grants []AgentGrant
+}
+
+type AgentGrant struct {
+	Tenant string
+	Role   string
 }
 
 // TenantConfig declares one tenant and the groups admitted to it.

@@ -6,6 +6,7 @@
 
 - A people caller granted several tenants and sending no tenant header lands in `default_tenant` when it is one of them, instead of being refused.
 - The deliver body carries `tenant`, the tenant of the delivery.
+- `tenancy.agents[<ns/agent>]` accepts a list of `{tenant, role}` besides a tenant name: the agent's tenant is then the `project_id` of its session (any-agents `GET /sessions/{id}/scope`, cached until the actor token expires), which must be in the list; `read` gives the reader role, `write` the member role. A session bound to another project or to `global` is refused. This needs `deliver.url`.
 
 ## v0.1.0
 

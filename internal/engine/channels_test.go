@@ -53,7 +53,7 @@ func TestMembersCannotManageChannelsAdminsCan(t *testing.T) {
 
 func TestAgentTenantFailsClosedWithSeveralTenants(t *testing.T) {
 	two := config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{{Name: "a", Groups: []string{"g"}}, {Name: "b", Groups: []string{"g"}}},
-		Agents: map[string]string{"kagent/mapped": "b"}}
+		Agents: map[string]config.AgentTenants{"kagent/mapped": {Tenant: "b"}}}
 	if _, err := auth.AgentTenant(two, "kagent/stray"); err == nil {
 		t.Fatal("an unmapped agent got a tenant with two declared")
 	}

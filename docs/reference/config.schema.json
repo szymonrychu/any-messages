@@ -31,6 +31,33 @@
       "type": "object",
       "description": "Access names the groups holding each role."
     },
+    "AgentGrant": {
+      "properties": {
+        "Tenant": {
+          "type": "string"
+        },
+        "Role": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "AgentTenants": {
+      "properties": {
+        "Tenant": {
+          "type": "string"
+        },
+        "Grants": {
+          "items": {
+            "$ref": "#/$defs/AgentGrant"
+          },
+          "type": "array"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "Auth": {
       "properties": {
         "oidc": {
@@ -333,10 +360,10 @@
         },
         "agents": {
           "additionalProperties": {
-            "type": "string"
+            "$ref": "#/$defs/AgentTenants"
           },
           "type": "object",
-          "description": "Tenant of each kagent agent, as \u003cnamespace\u003e/\u003cagent\u003e to a declared tenant. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are."
+          "description": "Tenant of each kagent agent, as \u003cnamespace\u003e/\u003cagent\u003e to a declared tenant name, or to a list of {tenant, role} (role read or write): then the tenant is the project its session is bound to, which must be in the list, and role read gives the reader role, write the member role. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are."
         }
       },
       "additionalProperties": false,

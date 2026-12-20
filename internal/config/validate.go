@@ -116,6 +116,9 @@ func (c Config) Validate() error {
 		}
 		t.Access.validate(&p, path+".access")
 	}
+	for _, agent := range slices.Sorted(maps.Keys(c.Tenancy.Agents)) {
+		c.Tenancy.Agents[agent].validate(&p, "tenancy.agents."+agent)
+	}
 	c.Access.validate(&p, "access")
 	if c.Remote.URL != "" && !httpURL(c.Remote.URL) {
 		p.add("remote.url: must be an http or https URL")
@@ -165,6 +168,9 @@ func (c Config) ValidateServe() error {
 	}
 	if c.Server.AgentsListen != "" && !httpURL(c.Kagent.Address) {
 		p.add("kagent.address: an http or https URL is required to serve server.agents_listen")
+	}
+	if c.Tenancy.bound() && c.Deliver.URL == "" {
+		p.add("deliver.url: required when a tenancy.agents entry is a list, the session's project is read from any-agents")
 	}
 	if c.Server.Has(RoleWorker) && c.Deliver.URL == "" && c.RAG.URL == "" {
 		p.add("server.roles: the worker role needs deliver.url or rag.url")

@@ -39,7 +39,8 @@ type Principal struct {
 	AllGroups   bool     `json:"-"` // set only by the local principal loader from "*"
 	// Session is the kagent session of an agent principal, set only from an
 	// actor token; Name is then "<namespace>/<agent>".
-	Session string `json:"session,omitempty"`
+	Session  string `json:"session,omitempty"`
+	ReadOnly bool   `json:"read_only,omitempty"`
 }
 
 // MemberID is how p is named as a channel member: "session:<id>" for a
