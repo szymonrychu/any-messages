@@ -2,6 +2,14 @@
 // It is pure: no I/O and no dependency on configuration.
 package messages
 
+import (
+	"encoding/base64"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
 // TenantID names one tenant.
 type TenantID string
 
@@ -49,4 +57,129 @@ func (p Principal) By() string {
 		by += " (" + p.Agent + ")"
 	}
 	return by
+}
+
+// ChannelID is a channel's id, "c<n>" on the wire.
+type ChannelID int64
+
+// MessageID is a message's id, "m<n>" on the wire.
+type MessageID int64
+
+// Cursor is a position in the tenant's event log, opaque on the wire. Zero is
+// the start.
+type Cursor int64
+
+func (id ChannelID) String() string { return "c" + strconv.FormatInt(int64(id), 10) }
+func (id MessageID) String() string { return "m" + strconv.FormatInt(int64(id), 10) }
+
+// MarshalText writes "c<n>".
+func (id ChannelID) MarshalText() ([]byte, error) { return []byte(id.String()), nil }
+
+// UnmarshalText reads "c<n>".
+func (id *ChannelID) UnmarshalText(b []byte) error {
+	n, err := parseRef(string(b), "c")
+	*id = ChannelID(n)
+	return err
+}
+
+// MarshalText writes "m<n>".
+func (id MessageID) MarshalText() ([]byte, error) { return []byte(id.String()), nil }
+
+// UnmarshalText reads "m<n>".
+func (id *MessageID) UnmarshalText(b []byte) error {
+	n, err := parseRef(string(b), "m")
+	*id = MessageID(n)
+	return err
+}
+
+// ParseMessageID reads "m<n>".
+func ParseMessageID(s string) (MessageID, error) {
+	var id MessageID
+	return id, id.UnmarshalText([]byte(s))
+}
+
+func parseRef(s, prefix string) (int64, error) {
+	n, err := strconv.ParseInt(strings.TrimPrefix(s, prefix), 10, 64)
+	if !strings.HasPrefix(s, prefix) || err != nil || n <= 0 {
+		return 0, Refused(ErrInvalid, fmt.Sprintf("invalid input: %q is not an id of the form %s<n>", s, prefix))
+	}
+	return n, nil
+}
+
+// String is the opaque form of c; "" for the start.
+func (c Cursor) String() string {
+	if c == 0 {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte("s" + strconv.FormatInt(int64(c), 10)))
+}
+
+// MarshalText writes the opaque form.
+func (c Cursor) MarshalText() ([]byte, error) { return []byte(c.String()), nil }
+
+// UnmarshalText reads the opaque form; "" is the start.
+func (c *Cursor) UnmarshalText(b []byte) error {
+	*c = 0
+	if len(b) == 0 {
+		return nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(string(b))
+	n, perr := strconv.ParseInt(strings.TrimPrefix(string(raw), "s"), 10, 64)
+	if err != nil || perr != nil || !strings.HasPrefix(string(raw), "s") || n < 0 {
+		return Refused(ErrInvalid, fmt.Sprintf("invalid input: %q is not a cursor this service handed out", b))
+	}
+	*c = Cursor(n)
+	return nil
+}
+
+// ParseCursor reads the opaque form; "" is the start.
+func ParseCursor(s string) (Cursor, error) {
+	var c Cursor
+	return c, c.UnmarshalText([]byte(s))
+}
+
+// Channel kinds and states.
+const (
+	KindChannel = "channel"
+	KindDM      = "dm"
+
+	StateOpen     = "open"
+	StateArchived = "archived"
+)
+
+// Sender kinds.
+const (
+	SenderPerson = "person"
+	SenderHelper = "helper"
+	SenderAgent  = "agent"
+)
+
+// Channel is one conversation of a tenant.
+type Channel struct {
+	ID         ChannelID  `json:"id"`
+	Name       string     `json:"name"`
+	Topic      string     `json:"topic"`
+	State      string     `json:"state"`
+	Kind       string     `json:"kind"`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ArchivedAt *time.Time `json:"archived_at"`
+}
+
+// Message is one post. Cursor is the position of its post in the event log.
+type Message struct {
+	ID          MessageID `json:"id"`
+	Cursor      Cursor    `json:"cursor"`
+	ChannelID   ChannelID `json:"-"`
+	Channel     string    `json:"channel"`
+	SenderKind  string    `json:"sender_kind"`
+	SenderID    string    `json:"sender_id"`
+	SenderName  string    `json:"sender_name"`
+	SenderAdmin bool      `json:"sender_admin"`
+	Body        string    `json:"body"`
+	ReplyTo     MessageID `json:"reply_to,omitempty"`
+	Mentions    []string  `json:"mentions"`
+	Hop         int       `json:"hop"`
+	ReplyCount  int       `json:"reply_count"`
+	CreatedAt   time.Time `json:"created_at"`
 }

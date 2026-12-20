@@ -9,7 +9,33 @@ import (
 
 	"github.com/szymonrychu/any-messages/internal/config"
 	"github.com/szymonrychu/any-messages/internal/store"
+	"github.com/szymonrychu/any-messages/internal/store/storetest"
 )
+
+func openSQLite(t *testing.T) *store.Store {
+	return open(t, config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "a.db")})
+}
+
+// openPostgres is an emptied database from ANY_MESSAGES_TEST_POSTGRES_URL, or a skip.
+func openPostgres(t *testing.T) *store.Store {
+	t.Helper()
+	url := os.Getenv("ANY_MESSAGES_TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("ANY_MESSAGES_TEST_POSTGRES_URL not set; the Postgres suite runs in CI")
+	}
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec("DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
+		t.Fatal(err)
+	}
+	return open(t, config.Database{Driver: "postgres", URL: url})
+}
+
+func TestStoreSQLite(t *testing.T)   { storetest.Run(t, openSQLite) }
+func TestStorePostgres(t *testing.T) { storetest.Run(t, openPostgres) }
 
 func open(t *testing.T, d config.Database) *store.Store {
 	t.Helper()

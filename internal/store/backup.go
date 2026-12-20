@@ -73,7 +73,23 @@ func join(parts ...[]Column) []Column {
 
 // BackupTables are every table, in restore (foreign key) order. Goose's own
 // version table is not part of a backup.
-var BackupTables = []BackupTable{}
+var BackupTables = []BackupTable{
+	{Name: "tenant_counters", OrderBy: "tenant_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "next_seq"))},
+	{Name: "channels", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id", "name", "topic", "state", "kind", "created_by"),
+		cols(Time, "created_at"), cols(NullTime, "archived_at"))},
+	{Name: "messages", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "channel_id", "seq"),
+		cols(Text, "sender_kind", "sender_id", "sender_name"), cols(Bool, "sender_admin"), cols(Text, "body"), cols(NullInt, "reply_to"),
+		cols(Text, "mentions"), cols(Int, "hop"), cols(Time, "created_at"))},
+	{Name: "events", OrderBy: "tenant_id, seq", Columns: join(cols(Text, "tenant_id"), cols(Int, "seq"), cols(Text, "kind"), cols(Int, "channel_id"),
+		cols(Text, "channel_name"), cols(NullInt, "message_id"), cols(Text, "actor"), cols(Time, "at"))},
+	{Name: "rag_cursor", OrderBy: "tenant_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "seq"), cols(Time, "updated_at"))},
+	{Name: "members", OrderBy: "tenant_id, channel_id, member_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "channel_id"),
+		cols(Text, "member_id", "name", "kind", "trigger"), cols(Time, "first_seen"), cols(NullTime, "removed_at"))},
+	{Name: "deliveries", OrderBy: "tenant_id, channel_id, member_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "channel_id"),
+		cols(Text, "member_id"), cols(NullTime, "last_sent_at"), cols(Int, "pending_from_seq"), cols(NullTime, "hour_window_start"), cols(Int, "hour_count"))},
+	{Name: "read_cursors", OrderBy: "tenant_id, channel_id, member_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "channel_id"),
+		cols(Text, "member_id"), cols(Int, "seq"))},
+}
 
 // BackupTableNames lists BackupTables in restore order.
 func BackupTableNames() []string {

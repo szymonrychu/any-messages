@@ -84,7 +84,7 @@ func userTables(t *testing.T, db *sql.DB, driver migrations.Driver) []string {
 	return out
 }
 
-func TestRunCreatesNothingButGooseTable(t *testing.T) {
+func TestRunCreatesTheSchema(t *testing.T) {
 	eachDriver(t, func(t *testing.T, db *sql.DB, driver migrations.Driver) {
 		got, err := migrations.Run(context.Background(), db, driver)
 		if err != nil {
@@ -97,7 +97,7 @@ func TestRunCreatesNothingButGooseTable(t *testing.T) {
 		if got != want {
 			t.Errorf("version = %d, want latest %d", got, want)
 		}
-		var tables []string
+		tables := []string{"channels", "deliveries", "events", "members", "messages", "rag_cursor", "read_cursors", "tenant_counters"}
 		if got := userTables(t, db, driver); !slices.Equal(got, tables) {
 			t.Errorf("tables = %v, want %v", got, tables)
 		}
