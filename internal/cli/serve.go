@@ -23,6 +23,7 @@ import (
 	"github.com/szymonrychu/any-messages/internal/kagent"
 	"github.com/szymonrychu/any-messages/internal/mcpserver"
 	"github.com/szymonrychu/any-messages/internal/messages"
+	"github.com/szymonrychu/any-messages/internal/ragpush"
 )
 
 // WithOnListen registers a callback that serve calls with the bound address
@@ -103,6 +104,10 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	if cfg.Server.Has(config.RoleWorker) && cfg.Deliver.URL != "" {
 		w := deliver.New(deliver.Options{Engine: e, URL: cfg.Deliver.URL, TokenFile: cfg.Deliver.TokenFile, Log: log})
 		g.Go(func() error { return w.Run(gctx, deliver.Every) })
+	}
+	if cfg.Server.Has(config.RoleWorker) && cfg.RAG.URL != "" {
+		p := &ragpush.Pusher{Src: e, HTTP: ragpush.HTTPClient(gctx, cfg.RAG), URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log}
+		g.Go(func() error { return p.Run(gctx, e.Tenants(), cfg.RAG.Interval) })
 	}
 	if cfg.Server.AgentsListen != "" {
 		kc, kerr := kagentClient(cfg.Kagent)

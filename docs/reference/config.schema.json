@@ -120,6 +120,10 @@
         "deliver": {
           "$ref": "#/$defs/Deliver",
           "description": "Delivery of new messages into kagent sessions through any-agents (worker role)."
+        },
+        "rag": {
+          "$ref": "#/$defs/RAG",
+          "description": "any-rag mirror of archived channels (worker role)."
         }
       },
       "additionalProperties": false,
@@ -237,6 +241,41 @@
       "additionalProperties": false,
       "type": "object",
       "description": "Principal is a subject with group memberships."
+    },
+    "RAG": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Base URL of the any-rag instance; empty disables the mirror."
+        },
+        "token": {
+          "type": "string",
+          "description": "Bearer token sent to any-rag; normally set through ANY_MESSAGES_RAG__TOKEN. Refused with an http rag.url other than loopback."
+        },
+        "token_url": {
+          "type": "string",
+          "description": "OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token."
+        },
+        "client_id": {
+          "type": "string",
+          "description": "OAuth client id for the client credentials grant."
+        },
+        "client_secret": {
+          "type": "string",
+          "description": "OAuth client secret; normally set through ANY_MESSAGES_RAG__CLIENT_SECRET. Exclusive with token; refused with an http rag.url or token_url other than loopback."
+        },
+        "collection": {
+          "type": "string",
+          "description": "any-rag collection the archived conversations are uploaded to."
+        },
+        "interval": {
+          "type": "integer",
+          "description": "Pause between worker pushes, at least 1s."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "RAG configures pushing archived conversations into an any-rag instance."
     },
     "Remote": {
       "properties": {

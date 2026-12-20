@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"time"
 )
 
 // roles are the valid server roles.
@@ -153,9 +154,10 @@ func (c Config) ValidateServe() error {
 	if c.Server.AgentsListen != "" && !httpURL(c.Kagent.Address) {
 		p.add("kagent.address: an http or https URL is required to serve server.agents_listen")
 	}
-	if c.Server.Has(RoleWorker) && c.Deliver.URL == "" {
-		p.add("server.roles: the worker role needs deliver.url")
+	if c.Server.Has(RoleWorker) && c.Deliver.URL == "" && c.RAG.URL == "" {
+		p.add("server.roles: the worker role needs deliver.url or rag.url")
 	}
+	c.validateRAG(&p)
 	if c.Deliver.URL != "" {
 		if !httpURL(c.Deliver.URL) {
 			p.add("deliver.url: must be an http or https URL")
@@ -168,4 +170,42 @@ func (c Config) ValidateServe() error {
 		}
 	}
 	return p.err()
+}
+
+func (c Config) validateRAG(p *problems) {
+	if c.RAG.URL == "" {
+		return
+	}
+	if !httpURL(c.RAG.URL) {
+		p.add("rag.url: must be an http or https URL")
+	} else if u, err := url.Parse(c.RAG.URL); c.RAG.Token != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) {
+		p.add("rag.token: refusing to send a token over cleartext http to %s, use https", u.Hostname())
+	}
+	if c.RAG.ClientSecret == "" && (c.RAG.TokenURL != "" || c.RAG.ClientID != "") {
+		p.add("rag.client_secret: required when rag.token_url or rag.client_id is set")
+	}
+	if c.RAG.ClientSecret != "" {
+		if c.RAG.Token != "" {
+			p.add("rag.client_secret: set either rag.token or rag.client_secret, not both")
+		}
+		if c.RAG.TokenURL == "" {
+			p.add("rag.token_url: required with rag.client_secret")
+		} else if u, err := url.Parse(c.RAG.TokenURL); err != nil || !httpURL(c.RAG.TokenURL) {
+			p.add("rag.token_url: must be an http or https URL")
+		} else if u.Scheme == "http" && !Loopback(u.Hostname()) {
+			p.add("rag.token_url: refusing to send the client secret over cleartext http to %s, use https", u.Hostname())
+		}
+		if c.RAG.ClientID == "" {
+			p.add("rag.client_id: required with rag.client_secret")
+		}
+		if u, err := url.Parse(c.RAG.URL); err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) {
+			p.add("rag.client_secret: refusing to send a token over cleartext http to %s, use https", u.Hostname())
+		}
+	}
+	if c.RAG.Collection == "" {
+		p.add("rag.collection: required")
+	}
+	if c.RAG.Interval < time.Second {
+		p.add("rag.interval: must be at least 1s")
+	}
 }

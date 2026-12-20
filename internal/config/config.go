@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 )
 
 // Config is the single source of truth for every setting.
@@ -21,6 +22,18 @@ type Config struct {
 	Server   Server   `koanf:"server" yaml:"server"`     // HTTP server.
 	Kagent   Kagent   `koanf:"kagent" yaml:"kagent"`     // kagent controller, which resolves the tokens of kagent sessions.
 	Deliver  Deliver  `koanf:"deliver" yaml:"deliver"`   // Delivery of new messages into kagent sessions through any-agents (worker role).
+	RAG      RAG      `koanf:"rag" yaml:"rag"`           // any-rag mirror of archived channels (worker role).
+}
+
+// RAG configures pushing archived conversations into an any-rag instance.
+type RAG struct {
+	URL          string        `koanf:"url" yaml:"url"`                     // Base URL of the any-rag instance; empty disables the mirror.
+	Token        string        `koanf:"token" yaml:"token"`                 // Bearer token sent to any-rag; normally set through ANY_MESSAGES_RAG__TOKEN. Refused with an http rag.url other than loopback.
+	TokenURL     string        `koanf:"token_url" yaml:"token_url"`         // OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token.
+	ClientID     string        `koanf:"client_id" yaml:"client_id"`         // OAuth client id for the client credentials grant.
+	ClientSecret string        `koanf:"client_secret" yaml:"client_secret"` // OAuth client secret; normally set through ANY_MESSAGES_RAG__CLIENT_SECRET. Exclusive with token; refused with an http rag.url or token_url other than loopback.
+	Collection   string        `koanf:"collection" yaml:"collection"`       // any-rag collection the archived conversations are uploaded to.
+	Interval     time.Duration `koanf:"interval" yaml:"interval"`           // Pause between worker pushes, at least 1s.
 }
 
 // Deliver is the any-agents deliver operation the worker sends messages
@@ -140,6 +153,7 @@ func Default() Config {
 		Local:    Local{Principal: Principal{Subject: "local", Groups: []string{"*"}}},
 		Server:   Server{Listen: "127.0.0.1:8080", Roles: []string{string(RoleAPI), string(RoleMCP)}},
 		Deliver:  Deliver{HourlyBudget: 30},
+		RAG:      RAG{Collection: "messages", Interval: 30 * time.Second},
 	}
 }
 

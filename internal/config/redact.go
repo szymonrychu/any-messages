@@ -18,6 +18,10 @@ func (c Config) Redacted() Redacted {
 		}
 	}
 	mask(&out.Remote.Token)
+	mask(&out.RAG.Token)
+	mask(&out.RAG.ClientSecret)
+	out.RAG.URL = redactURL(c.RAG.URL)
+	out.RAG.TokenURL = redactURL(c.RAG.TokenURL)
 	out.Database.URL = redactURL(c.Database.URL)
 	out.Remote.URL = redactURL(c.Remote.URL)
 	return Redacted{cfg: out}

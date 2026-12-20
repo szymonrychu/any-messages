@@ -41,3 +41,10 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_MESSAGE
 | `deliver.url` | `ANY_MESSAGES_DELIVER__URL` | string |  | Base URL of the any-agents deliver listener; empty disables delivery. |
 | `deliver.token_file` | `ANY_MESSAGES_DELIVER__TOKEN_FILE` | string |  | Path of the projected ServiceAccount token (audience any-agents-deliver), read on every call; required with url. |
 | `deliver.hourly_budget` | `ANY_MESSAGES_DELIVER__HOURLY_BUDGET` | int | `30` | Deliveries per session per hour across channels; at least 1. |
+| `rag.url` | `ANY_MESSAGES_RAG__URL` | string |  | Base URL of the any-rag instance; empty disables the mirror. |
+| `rag.token` | `ANY_MESSAGES_RAG__TOKEN` | string |  | Bearer token sent to any-rag; normally set through ANY_MESSAGES_RAG__TOKEN. Refused with an http rag.url other than loopback. |
+| `rag.token_url` | `ANY_MESSAGES_RAG__TOKEN_URL` | string |  | OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token. |
+| `rag.client_id` | `ANY_MESSAGES_RAG__CLIENT_ID` | string |  | OAuth client id for the client credentials grant. |
+| `rag.client_secret` | `ANY_MESSAGES_RAG__CLIENT_SECRET` | string |  | OAuth client secret; normally set through ANY_MESSAGES_RAG__CLIENT_SECRET. Exclusive with token; refused with an http rag.url or token_url other than loopback. |
+| `rag.collection` | `ANY_MESSAGES_RAG__COLLECTION` | string | `messages` | any-rag collection the archived conversations are uploaded to. |
+| `rag.interval` | `ANY_MESSAGES_RAG__INTERVAL` | duration | `30s` | Pause between worker pushes, at least 1s. |
