@@ -19,6 +19,14 @@ type Config struct {
 	Local    Local    `koanf:"local" yaml:"local"`       // Local command identity.
 	Remote   Remote   `koanf:"remote" yaml:"remote"`     // Remote instance.
 	Server   Server   `koanf:"server" yaml:"server"`     // HTTP server.
+	Kagent   Kagent   `koanf:"kagent" yaml:"kagent"`     // kagent controller, which resolves the tokens of kagent sessions.
+}
+
+// Kagent is the controller whose AgentIdentityService resolves the actorJwt of
+// a kagent session on the agents listener.
+type Kagent struct {
+	Address string `koanf:"address" yaml:"address"` // Controller address, http(s)://host:port (gRPC; http is h2c). Required with server.agents_listen.
+	CA      string `koanf:"ca" yaml:"ca"`           // Path of a PEM bundle trusted instead of the system roots for an https address.
 }
 
 // ErrInvalid marks an error caused by invalid configuration; the CLI maps it to
@@ -103,9 +111,10 @@ type Remote struct {
 
 // Server configures the HTTP listener and the roles it serves.
 type Server struct {
-	Listen    string   `koanf:"listen" yaml:"listen"`         // HTTP listen address.
-	Roles     []string `koanf:"roles" yaml:"roles"`           // Roles the server runs: api, mcp.
-	PublicURL string   `koanf:"public_url" yaml:"public_url"` // Externally visible base URL, used in OAuth metadata and links.
+	Listen       string   `koanf:"listen" yaml:"listen"`               // HTTP listen address.
+	Roles        []string `koanf:"roles" yaml:"roles"`                 // Roles the server runs: api, mcp.
+	PublicURL    string   `koanf:"public_url" yaml:"public_url"`       // Externally visible base URL, used in OAuth metadata and links.
+	AgentsListen string   `koanf:"agents_listen" yaml:"agents_listen"` // In-cluster listen address for kagent sessions: it serves /mcp only and accepts only their actorJwt (audience any-messages); never route it from the public host. Empty disables it; needs kagent.address.
 }
 
 // Has reports whether the server runs role r.

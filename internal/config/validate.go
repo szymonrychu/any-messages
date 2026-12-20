@@ -150,5 +150,8 @@ func (c Config) ValidateServe() error {
 			p.add("server.public_url: required to serve when auth.oidc.issuer is set (it names the protected resource)")
 		}
 	}
+	if c.Server.AgentsListen != "" && !httpURL(c.Kagent.Address) {
+		p.add("kagent.address: an http or https URL is required to serve server.agents_listen")
+	}
 	return p.err()
 }

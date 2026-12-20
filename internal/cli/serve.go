@@ -2,18 +2,24 @@ package cli
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
+	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/szymonrychu/any-messages/internal/api"
 	"github.com/szymonrychu/any-messages/internal/auth"
 	"github.com/szymonrychu/any-messages/internal/config"
 	"github.com/szymonrychu/any-messages/internal/engine"
+	"github.com/szymonrychu/any-messages/internal/kagent"
 	"github.com/szymonrychu/any-messages/internal/mcpserver"
 	"github.com/szymonrychu/any-messages/internal/messages"
 )
@@ -88,21 +94,82 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		o.Service = e
 	}
 	if cfg.Server.Has(config.RoleMCP) {
-		o.MCP = mcpserver.Handler(e, func(ctx context.Context) (messages.Principal, error) {
-			if p, ok := api.PrincipalFrom(ctx); ok {
-				return p, nil
-			}
-			return messages.Principal{}, &messages.Unauthenticated{Reason: "no principal"}
-		}, log, mcpserver.Options{})
+		o.MCP = mcpserver.Handler(e, principalOf, log, mcpserver.Options{})
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	g, gctx := errgroup.WithContext(ctx)
+	if cfg.Server.AgentsListen != "" {
+		kc, kerr := kagentClient(cfg.Kagent)
+		if kerr != nil {
+			return kerr
+		}
+		defer func() { err = errors.Join(err, kc.Close()) }()
+		agents := api.New(api.Options{Log: log, Ready: e.Ping, MCP: mcpserver.Handler(e, principalOf, log, mcpserver.Options{}),
+			Auth: auth.Actors{Resolver: kc.AgentResolver(auth.AgentAudience), Tenancy: cfg.Tenancy}.Authenticate})
+		only := http.NewServeMux()
+		only.Handle(api.MCPPath, agents.Handler())
+		aln, lerr := net.Listen("tcp", cfg.Server.AgentsListen)
+		if lerr != nil {
+			return lerr
+		}
+		log.Info("serving kagent sessions", "addr", aln.Addr().String())
+		g.Go(func() error { return serveHandler(gctx, aln, only) })
 	}
 	ln, err := net.Listen("tcp", cfg.Server.Listen)
 	if err != nil {
-		return err
+		cancel()
+		return errors.Join(err, g.Wait())
 	}
 	if deps.onListen != nil {
 		deps.onListen(ln.Addr())
 	}
 	srv := api.New(o)
 	log.Info("serving", "addr", ln.Addr().String(), "roles", cfg.Server.Roles)
-	return srv.Serve(ctx, ln)
+	g.Go(func() error { return srv.Serve(gctx, ln) })
+	return g.Wait()
+}
+
+// principalOf is the caller of an MCP request the api server authenticated.
+func principalOf(ctx context.Context) (messages.Principal, error) {
+	if p, ok := api.PrincipalFrom(ctx); ok {
+		return p, nil
+	}
+	return messages.Principal{}, &messages.Unauthenticated{Reason: "no principal"}
+}
+
+// kagentClient builds the client of kagent.address, trusting kagent.ca when set.
+func kagentClient(c config.Kagent) (*kagent.Client, error) {
+	kc := kagent.Config{URL: c.Address}
+	if c.CA != "" {
+		pem, err := os.ReadFile(c.CA)
+		if err != nil {
+			return nil, &ConfigError{Err: fmt.Errorf("kagent.ca: %w", err)}
+		}
+		kc.RootCAs = x509.NewCertPool()
+		if !kc.RootCAs.AppendCertsFromPEM(pem) {
+			return nil, &ConfigError{Err: fmt.Errorf("kagent.ca: %s holds no certificate: %w", c.CA, config.ErrInvalid)}
+		}
+	}
+	return kagent.New(kc)
+}
+
+// serveHandler serves h on ln until ctx is done, then shuts down with the
+// same grace as the api server.
+func serveHandler(ctx context.Context, ln net.Listener, h http.Handler) error {
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ln) }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+	}
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	err := srv.Shutdown(sctx)
+	if serr := <-done; !errors.Is(serr, http.ErrServerClosed) && err == nil {
+		err = serr
+	}
+	return err
 }

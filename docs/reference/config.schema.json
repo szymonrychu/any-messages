@@ -112,6 +112,10 @@
         "server": {
           "$ref": "#/$defs/Server",
           "description": "HTTP server."
+        },
+        "kagent": {
+          "$ref": "#/$defs/Kagent",
+          "description": "kagent controller, which resolves the tokens of kagent sessions."
         }
       },
       "additionalProperties": false,
@@ -132,6 +136,21 @@
       "additionalProperties": false,
       "type": "object",
       "description": "Database selects the store: sqlite or postgres."
+    },
+    "Kagent": {
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "Controller address, http(s)://host:port (gRPC; http is h2c). Required with server.agents_listen."
+        },
+        "ca": {
+          "type": "string",
+          "description": "Path of a PEM bundle trusted instead of the system roots for an https address."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Kagent is the controller whose AgentIdentityService resolves the actorJwt of a kagent session on the agents listener."
     },
     "Local": {
       "properties": {
@@ -227,6 +246,10 @@
         "public_url": {
           "type": "string",
           "description": "Externally visible base URL, used in OAuth metadata and links."
+        },
+        "agents_listen": {
+          "type": "string",
+          "description": "In-cluster listen address for kagent sessions: it serves /mcp only and accepts only their actorJwt (audience any-messages); never route it from the public host. Empty disables it; needs kagent.address."
         }
       },
       "additionalProperties": false,

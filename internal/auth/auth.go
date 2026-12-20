@@ -129,9 +129,12 @@ func (v *Verifier) Authenticate(r *http.Request) (messages.Principal, error) {
 }
 
 func (v *Verifier) Identify(r *http.Request) (messages.Principal, error) {
-	scheme, raw, ok := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" {
+	raw := bearer(r)
+	if raw == "" {
 		return messages.Principal{}, unauthenticated("missing token")
+	}
+	if isActorToken(raw) {
+		return messages.Principal{}, unauthenticated("agent identities are not accepted here")
 	}
 	jws, err := jose.ParseSigned(raw, joseAlgs)
 	if err != nil {

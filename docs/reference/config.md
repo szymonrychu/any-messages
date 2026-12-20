@@ -35,3 +35,6 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_MESSAGE
 | `server.listen` | `ANY_MESSAGES_SERVER__LISTEN` | string | `127.0.0.1:8080` | HTTP listen address. |
 | `server.roles` | `ANY_MESSAGES_SERVER__ROLES` | list of string | `api,mcp` | Roles the server runs: api, mcp. |
 | `server.public_url` | `ANY_MESSAGES_SERVER__PUBLIC_URL` | string |  | Externally visible base URL, used in OAuth metadata and links. |
+| `server.agents_listen` | `ANY_MESSAGES_SERVER__AGENTS_LISTEN` | string |  | In-cluster listen address for kagent sessions: it serves /mcp only and accepts only their actorJwt (audience any-messages); never route it from the public host. Empty disables it; needs kagent.address. |
+| `kagent.address` | `ANY_MESSAGES_KAGENT__ADDRESS` | string |  | Controller address, http(s)://host:port (gRPC; http is h2c). Required with server.agents_listen. |
+| `kagent.ca` | `ANY_MESSAGES_KAGENT__CA` | string |  | Path of a PEM bundle trusted instead of the system roots for an https address. |
