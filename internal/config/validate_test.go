@@ -94,6 +94,23 @@ func TestValidateServe(t *testing.T) {
 	}
 }
 
+func TestDeliverURLIsHTTPSOutsideTheCluster(t *testing.T) {
+	for url, ok := range map[string]bool{
+		"https://agents.example.com":                         true,
+		"http://any-agents-deliver.agents.svc:8090":          true,
+		"http://any-agents-deliver.agents.svc.cluster.local": true,
+		"http://agents.example.com":                          false,
+		"http://any-agents-deliver:8090":                     false,
+		"http://svc.example.com":                             false,
+	} {
+		c := config.Default()
+		c.Deliver = config.Deliver{URL: url, TokenFile: "/token", HourlyBudget: 1}
+		if err := c.ValidateServe(); (err == nil) != ok {
+			t.Errorf("deliver.url %s: %v", url, err)
+		}
+	}
+}
+
 func TestAgentClientsConfig(t *testing.T) {
 	load := func(body string) error {
 		_, _, err := config.Load(config.Options{Path: writeYAML(t, body)})

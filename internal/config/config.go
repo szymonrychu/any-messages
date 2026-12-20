@@ -39,7 +39,7 @@ type RAG struct {
 // Deliver is the any-agents deliver operation the worker sends messages
 // through, as POST <url>/sessions/<id>/messages.
 type Deliver struct {
-	URL          string `koanf:"url" yaml:"url"`                     // Base URL of the any-agents deliver listener; empty disables delivery.
+	URL          string `koanf:"url" yaml:"url"`                     // Base URL of the any-agents deliver listener: https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty disables delivery.
 	TokenFile    string `koanf:"token_file" yaml:"token_file"`       // Path of the projected ServiceAccount token (audience any-agents-deliver), read on every call; required with url.
 	HourlyBudget int    `koanf:"hourly_budget" yaml:"hourly_budget"` // Deliveries per session per hour across channels; at least 1.
 }

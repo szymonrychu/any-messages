@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -54,6 +55,17 @@ func (p *problems) oneOf(path, val string, allowed ...string) {
 func httpURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https")
+}
+
+// deliverURL reports whether raw is an https URL, or an http URL to an
+// in-cluster Service host.
+func deliverURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	h := u.Hostname()
+	return u.Scheme == "https" || u.Scheme == "http" && (strings.HasSuffix(h, ".svc") || strings.HasSuffix(h, ".svc.cluster.local"))
 }
 
 // Validate checks the configuration and reports every problem at once.
@@ -159,8 +171,8 @@ func (c Config) ValidateServe() error {
 	}
 	c.validateRAG(&p)
 	if c.Deliver.URL != "" {
-		if !httpURL(c.Deliver.URL) {
-			p.add("deliver.url: must be an http or https URL")
+		if !deliverURL(c.Deliver.URL) {
+			p.add("deliver.url: %q must be an https URL (http only to an in-cluster host ending in .svc or .svc.cluster.local), it carries the ServiceAccount token", c.Deliver.URL)
 		}
 		if c.Deliver.TokenFile == "" {
 			p.add("deliver.token_file: required with deliver.url")

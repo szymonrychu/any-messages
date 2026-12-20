@@ -38,7 +38,7 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_MESSAGE
 | `server.agents_listen` | `ANY_MESSAGES_SERVER__AGENTS_LISTEN` | string |  | In-cluster listen address for kagent sessions: it serves /mcp only and accepts only their actorJwt (audience any-messages); never route it from the public host. Empty disables it; needs kagent.address. |
 | `kagent.address` | `ANY_MESSAGES_KAGENT__ADDRESS` | string |  | Controller address, http(s)://host:port (gRPC; http is h2c). Required with server.agents_listen. |
 | `kagent.ca` | `ANY_MESSAGES_KAGENT__CA` | string |  | Path of a PEM bundle trusted instead of the system roots for an https address. |
-| `deliver.url` | `ANY_MESSAGES_DELIVER__URL` | string |  | Base URL of the any-agents deliver listener; empty disables delivery. |
+| `deliver.url` | `ANY_MESSAGES_DELIVER__URL` | string |  | Base URL of the any-agents deliver listener: https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty disables delivery. |
 | `deliver.token_file` | `ANY_MESSAGES_DELIVER__TOKEN_FILE` | string |  | Path of the projected ServiceAccount token (audience any-agents-deliver), read on every call; required with url. |
 | `deliver.hourly_budget` | `ANY_MESSAGES_DELIVER__HOURLY_BUDGET` | int | `30` | Deliveries per session per hour across channels; at least 1. |
 | `rag.url` | `ANY_MESSAGES_RAG__URL` | string |  | Base URL of the any-rag instance; empty disables the mirror. |

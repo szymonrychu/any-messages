@@ -149,7 +149,7 @@
       "properties": {
         "url": {
           "type": "string",
-          "description": "Base URL of the any-agents deliver listener; empty disables delivery."
+          "description": "Base URL of the any-agents deliver listener: https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty disables delivery."
         },
         "token_file": {
           "type": "string",
