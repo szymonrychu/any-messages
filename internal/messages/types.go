@@ -230,3 +230,27 @@ type Post struct {
 	ReplyTo  MessageID `json:"reply_to,omitempty"`
 	Mentions []string  `json:"mentions,omitempty"`
 }
+
+// Filter selects messages for every reader: history, wait, the stream and the
+// CLI. Zero values mean any. Channels empty is every channel the caller may
+// read; MentionsOnly keeps messages mentioning the caller; Thread keeps a root
+// and its replies. After (the since cursor) reads forward from a cursor,
+// Before reads back from one, neither reads the newest page.
+type Filter struct {
+	Channels     []string  `json:"channels,omitempty"`
+	Sender       string    `json:"sender,omitempty"`
+	MentionsOnly bool      `json:"mentions_only,omitempty"`
+	Thread       MessageID `json:"thread,omitempty"`
+	After        Cursor    `json:"after,omitempty"`
+	Before       Cursor    `json:"before,omitempty"`
+	Limit        int       `json:"limit,omitempty"`
+}
+
+// Page is one read: the messages oldest first, the cursor to read on from and
+// whether more matched than were returned. NextPollMS is set by a wait.
+type Page struct {
+	Items      []Message `json:"items"`
+	NextCursor Cursor    `json:"next_cursor"`
+	Truncated  bool      `json:"truncated"`
+	NextPollMS int       `json:"next_poll_ms,omitempty"`
+}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/szymonrychu/any-messages/internal/messages"
@@ -113,4 +115,78 @@ func (tx *Tx) Message(ctx context.Context, t messages.TenantID, id messages.Mess
 		JOIN channels c ON c.tenant_id = m.tenant_id AND c.id = m.channel_id
 		WHERE m.tenant_id = ? AND m.id = ?`, t, id))
 	return m, notFound(err, messages.NotFound("message %s", id))
+}
+
+// MessageQuery narrows Messages; zero values mean any.
+type MessageQuery struct {
+	ChannelIDs []messages.ChannelID // required: the channels to read
+	Sender     string               // sender id or name
+	Mention    string               // a member id the message mentions
+	Thread     messages.MessageID   // the root and its replies
+	After      int64                // seq strictly greater, oldest first
+	Before     int64                // seq strictly smaller, newest first
+	Limit      int
+}
+
+// Messages returns the messages matching q: oldest first after q.After, else
+// newest first.
+func (tx *Tx) Messages(ctx context.Context, t messages.TenantID, q MessageQuery) ([]messages.Message, error) {
+	if len(q.ChannelIDs) == 0 {
+		return nil, nil
+	}
+	stmt := `SELECT ` + messageCols + ` FROM messages m JOIN channels c ON c.tenant_id = m.tenant_id AND c.id = m.channel_id
+		WHERE m.tenant_id = ? AND m.channel_id IN (?` + strings.Repeat(", ?", len(q.ChannelIDs)-1) + `)`
+	args := []any{t}
+	for _, id := range q.ChannelIDs {
+		args = append(args, id)
+	}
+	if q.Sender != "" {
+		stmt, args = stmt+` AND (m.sender_id = ? OR m.sender_name = ?)`, append(args, q.Sender, q.Sender)
+	}
+	if q.Mention != "" {
+		quoted, _ := json.Marshal(q.Mention)
+		stmt, args = stmt+` AND m.mentions LIKE ? ESCAPE '\'`, append(args, "%"+likeEscaper.Replace(string(quoted))+"%")
+	}
+	if q.Thread != 0 {
+		stmt, args = stmt+` AND (m.id = ? OR m.reply_to = ?)`, append(args, q.Thread, q.Thread)
+	}
+	if q.Before > 0 {
+		stmt, args = stmt+` AND m.seq < ?`, append(args, q.Before)
+	}
+	if q.After > 0 {
+		stmt, args = stmt+` AND m.seq > ? ORDER BY m.seq`, append(args, q.After)
+	} else {
+		stmt += ` ORDER BY m.seq DESC`
+	}
+	if q.Limit > 0 {
+		stmt, args = stmt+` LIMIT ?`, append(args, q.Limit)
+	}
+	return collect(ctx, tx, scanMessage, stmt, args...)
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// Head is the tenant's last committed event seq, 0 when there is none.
+func (tx *Tx) Head(ctx context.Context, t messages.TenantID) (int64, error) {
+	var seq int64
+	err := tx.row(ctx, `SELECT COALESCE(MAX(seq), 0) FROM events WHERE tenant_id = ?`, t).Scan(&seq)
+	return seq, err
+}
+
+// PostCounts are a sender's recent posts in a channel: how many in the last
+// minute, and whether one in the last ten minutes had body.
+func (tx *Tx) PostCounts(ctx context.Context, t messages.TenantID, ch messages.ChannelID, sender, body string) (lastMinute int, repeat bool, err error) {
+	err = tx.row(ctx, `SELECT COALESCE(SUM(CASE WHEN created_at > `+tx.ago(60)+` THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN body = ? THEN 1 ELSE 0 END), 0) > 0
+		FROM messages WHERE tenant_id = ? AND channel_id = ? AND sender_id = ? AND created_at > `+tx.ago(600),
+		body, t, ch, sender).Scan(&lastMinute, &repeat)
+	return lastMinute, repeat, err
+}
+
+// ago is the database time seconds ago, comparable with a created_at column.
+func (tx *Tx) ago(seconds int) string {
+	if tx.pg {
+		return fmt.Sprintf("now() - interval '%d seconds'", seconds)
+	}
+	return fmt.Sprintf("strftime('%%Y-%%m-%%dT%%H:%%M:%%fZ', 'now', '-%d seconds')", seconds)
 }
