@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A people caller granted several tenants and sending no tenant header lands in `default_tenant` when it is one of them, instead of being refused.
+- The deliver body carries `tenant`, the tenant of the delivery.
+
 ## v0.1.0
 
 ### Added

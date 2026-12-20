@@ -26,7 +26,7 @@ func session(id string) messages.Principal {
 }
 
 type call struct {
-	Session, Auth, Text, Key string
+	Session, Auth, Text, Key, Tenant string
 }
 
 // agents is a fake any-agents deliver listener.
@@ -39,6 +39,7 @@ func (a *agents) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text           string `json:"text"`
 		IdempotencyKey string `json:"idempotency_key"`
+		Tenant         string `json:"tenant"`
 	}
 	id, ok := strings.CutPrefix(r.URL.Path, "/sessions/")
 	id, ok2 := strings.CutSuffix(id, "/messages")
@@ -47,7 +48,7 @@ func (a *agents) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	a.calls = append(a.calls, call{Session: id, Auth: r.Header.Get("Authorization"), Text: in.Text, Key: in.IdempotencyKey})
+	a.calls = append(a.calls, call{Session: id, Auth: r.Header.Get("Authorization"), Text: in.Text, Key: in.IdempotencyKey, Tenant: in.Tenant})
 	a.mu.Unlock()
 	_, _ = w.Write([]byte(`{}`))
 }
@@ -133,6 +134,9 @@ func TestMentionReachesTheMentionedSessionOnceAndNeverTheSender(t *testing.T) {
 	}
 	if want := "wake:default:" + m.ID.String() + ":sb"; got[0].Key != want || got[0].Auth != "Bearer sa-token" {
 		t.Fatalf("key %q auth %q, want %q and the token", got[0].Key, got[0].Auth, want)
+	}
+	if got[0].Tenant != string(tenant) {
+		t.Fatalf("tenant %q, want %q", got[0].Tenant, tenant)
 	}
 	if !strings.Contains(got[0].Text, `mentions_you="yes" hop="0">please review</message>`) {
 		t.Fatalf("text:\n%s", got[0].Text)

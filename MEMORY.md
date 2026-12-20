@@ -35,3 +35,4 @@ Non-obvious decisions, newest last. Each entry: date, decision, why.
 - 2026-12-20: the `/api/v1` routes other than `/tenants` (whoami included) are registered only with the `api` role; without it there is no Service to call.
 - 2026-12-20: the chart runs the pod as its own ServiceAccount (`deliver.enabled`), since any-agents admits the deliver token of `rag/any-messages` only; the SA does not automount an API token.
 - 2026-12-20: the chart adds the worker role itself when `deliver.enabled` or `config.rag.url` is set, never by default: `serve` refuses the worker role without deliver.url or rag.url, so a default-on worker failed a bare install.
+- 2026-12-20: the deliver body always carries `tenant` (the delivery's), and a header-less people caller granted several tenants selects `default_tenant` when granted, as any-rag does; agents keep `AgentTenant`.
