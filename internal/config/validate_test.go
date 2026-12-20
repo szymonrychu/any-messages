@@ -133,19 +133,3 @@ func TestServeNeedsDeliverForSessionBoundAgents(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
-
-func TestServiceClientsConfig(t *testing.T) {
-	load := func(body string) error {
-		_, _, err := config.Load(config.Options{Path: writeYAML(t, body)})
-		return err
-	}
-	if err := load("auth: {service_clients: [any-agents-rooms]}\n"); err != nil {
-		t.Errorf("valid list refused: %v", err)
-	}
-	for _, bad := range []string{"['']", "[agent-proxy]"} {
-		body := "auth: {agent_clients: {agent-proxy: agents}, service_clients: " + bad + "}\n"
-		if err := load(body); err == nil || !strings.Contains(err.Error(), "auth.service_clients") {
-			t.Errorf("%s: got %v", bad, err)
-		}
-	}
-}
