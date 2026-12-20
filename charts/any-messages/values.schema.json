@@ -67,6 +67,24 @@
         "port": {"type": "integer", "minimum": 1, "maximum": 65535}
       }
     },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "containerPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "servicePort": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "deliver": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "audience": {"type": "string", "minLength": 1},
+        "expirationSeconds": {"type": "integer", "minimum": 600}
+      }
+    },
     "ingress": {
       "type": "object",
       "properties": {

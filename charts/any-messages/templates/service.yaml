@@ -1,3 +1,6 @@
+{{- if and .Values.agents.enabled (ne .Values.service.type "ClusterIP") -}}
+{{- fail "agents.enabled needs service.type ClusterIP: the agents listener must stay inside the cluster" -}}
+{{- end -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -10,5 +13,10 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: http
+    {{- if .Values.agents.enabled }}
+    - name: agents
+      port: {{ .Values.agents.servicePort }}
+      targetPort: agents
+    {{- end }}
   selector:
     {{- include "any-messages.selectorLabels" . | nindent 4 }}

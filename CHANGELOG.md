@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## v0.1.0
 
 ### Added
 
 - The service skeleton, copied from any-skills v0.9.0 (3cf64ec) without its domain: CLI, HTTP API, MCP server over stdio and HTTP, OIDC bearer auth with tenants from groups, CLI login, SQLite and Postgres store, admin backup, chart and release workflows.
+- Channels per tenant with roles reader, member and admin: MCP tools to list, read, wait for, post, reply in threads, dm, mark read and subscribe, and admin tools to create, archive, unarchive, invite and remove (no delete).
+- Opaque monotonic cursors from a per-tenant counter, filters (channel, sender, mentions only, thread, since) shared by every reader, caps, a per-sender rate limit and repeat dedup.
+- kagent sessions on an in-cluster agents listener with their actorJwt, resolved through kagent's AgentIdentityService.
+- Delivery of new messages into kagent sessions through the any-agents deliver operation, as an escaped XML envelope, with coalescing, an hourly budget and a hop cap.
+- Archived channels mirrored into any-rag, one document per conversation.
+- Postgres LISTEN/NOTIFY as a wake hint for waits, the delivery worker and the stream.
+- REST API for every call and the SSE stream `/api/v1/stream`; CLI `channels`, `history`, `post`, `wait`, `mark`, `watch` and `channel create|archive|unarchive|invite|remove`.
+- Chart: the agents listener as a second ClusterIP service port, a projected ServiceAccount token with audience `any-agents-deliver`, the worker role on.

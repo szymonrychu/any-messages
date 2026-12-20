@@ -23,6 +23,9 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       enableServiceLinks: false
+      {{- if .Values.deliver.enabled }}
+      serviceAccountName: {{ include "any-messages.fullname" . }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -59,9 +62,21 @@ spec:
             {{- end }}
           env:
             {{- include "any-messages.env" . | nindent 12 }}
+            {{- if .Values.agents.enabled }}
+            - name: ANY_MESSAGES_SERVER__AGENTS_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.agents.containerPort | quote }}
+            {{- end }}
+            {{- if .Values.deliver.enabled }}
+            - name: ANY_MESSAGES_DELIVER__TOKEN_FILE
+              value: /var/run/secrets/any-agents-deliver/token
+            {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.containerPort }}
+            {{- if .Values.agents.enabled }}
+            - name: agents
+              containerPort: {{ .Values.agents.containerPort }}
+            {{- end }}
           livenessProbe:
             httpGet:
               path: {{ .Values.probes.liveness.path }}
@@ -86,6 +101,11 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.deliver.enabled }}
+            - name: deliver-token
+              mountPath: /var/run/secrets/any-agents-deliver
+              readOnly: true
+            {{- end }}
             {{- if include "any-messages.usesSqlite" . }}
             - name: data
               mountPath: /data
@@ -96,6 +116,15 @@ spec:
             name: {{ include "any-messages.fullname" . }}
         - name: tmp
           emptyDir: {}
+        {{- if .Values.deliver.enabled }}
+        - name: deliver-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.deliver.audience | quote }}
+                  expirationSeconds: {{ .Values.deliver.expirationSeconds }}
+                  path: token
+        {{- end }}
         {{- if include "any-messages.usesSqlite" . }}
         - name: data
           {{- if .Values.persistence.enabled }}

@@ -25,7 +25,9 @@ insecure: false
 # ${VAR} and provide VAR through secretEnv or extraEnv.
 config:
   server:
-    roles: [api, mcp]
+    # worker: delivery into kagent sessions (config.deliver.url) and the any-rag
+    # mirror of archived channels (config.rag.url); each runs only when configured.
+    roles: [api, mcp, worker]
   # auth:
   #   # Token clients (azp) that run agents, as client id to the name shown. Only for
   #   # these, a valid X-Any-Messages-Agent header names the agent.
@@ -66,6 +68,24 @@ containerPort: 8080
 service:
   type: ClusterIP
   port: 8080
+
+# The in-cluster listener of kagent sessions (server.agents_listen): it serves
+# /mcp only and accepts only their actorJwt. It gets a second port on the
+# Service, which must then be ClusterIP, and is never routed by the ingress.
+# Needs config.kagent.address.
+agents:
+  enabled: false
+  containerPort: 8081
+  servicePort: 8081
+
+# Delivery into kagent sessions through the any-agents deliver operation: the
+# pod runs as its own ServiceAccount and mounts a projected token of it with
+# this audience, which any-agents checks with a TokenReview. Set
+# config.deliver.url; the chart sets deliver.token_file.
+deliver:
+  enabled: false
+  audience: any-agents-deliver
+  expirationSeconds: 3600
 
 ingress:
   enabled: false

@@ -16,11 +16,19 @@ config:
       issuer: https://idp.example.com
       audience: any-messages
       client_id: any-messages
+  kagent:
+    address: http://kagent.example.com:8083
+  deliver:
+    url: https://agents.example.com/deliver
 database:
   driver: postgres
 secretEnv:
   databaseUrl:
     secretName: any-messages-db
+agents:
+  enabled: true
+deliver:
+  enabled: true
 ingress:
   enabled: true
   className: nginx
