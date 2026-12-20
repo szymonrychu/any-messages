@@ -72,7 +72,7 @@ The any-* services (any-messages, any-sdd, any-rag and their siblings) are built
 - Chart: `charts/<name>` published to `oci://ghcr.io/szymonrychu/charts/<name>`; no Secret objects (secrets by name), `imagePullSecrets` through values, guards that fail closed (`check:chart`).
 - helmfile: in `helmfiles/ai/helmfile.yaml.gotmpl` a cnpg `<name>-database` release and the `<name>` release with values in `values/<name>/common.yaml`, a route plus the edge-gateway host for the public port only, and NetworkPolicy entries for every in-cluster caller and callee.
 - terraform: in `code/terraform/keycloak/` a public client `<name>` (PKCE plus device grant) with its audience mapper and a users group, a client-credentials `<name>-rag-writer` for the rag push, and `<name>` in `any_agents_upstream_aud` so the any-agents page gets tokens for it.
-- CI and release: `ci.yml` runs the mise tasks; `tag.yml` tags `vX.Y.Z` from the newest `## vX.Y.Z` of `CHANGELOG.md` once CI is green; `release.yml` publishes the binaries, the image `ghcr.io/szymonrychu/<name>` and the chart.
+- CI and release: `ci.yml` runs the mise tasks; `tag.yml` tags `vX.Y.Z` from the newest `## vX.Y.Z` of `CHANGELOG.md` once CI is green; `release.yml` publishes the binaries, the image and the chart to ghcr.io.
 - Verify commands: `mise run test`, `mise run lint`, `mise run test:postgres` (with `ANY_<NAME>_TEST_POSTGRES_URL`), `mise run check:chart`, `mise run check:hygiene`, `mise run docs:gen` then `git diff --exit-code docs/reference`.
 
 ## Development
