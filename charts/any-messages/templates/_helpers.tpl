@@ -52,3 +52,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ toYaml . }}
 {{- end }}
 {{- end -}}
+
+{{- define "any-messages.feedOn" -}}
+{{- dig "tenancy" "feed" "url" "" .Values.config -}}
+{{- end -}}
+
+{{- define "any-messages.ownServiceAccount" -}}
+{{- if or .Values.deliver.enabled (include "any-messages.feedOn" .) -}}true{{- end -}}
+{{- end -}}

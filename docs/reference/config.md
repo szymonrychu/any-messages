@@ -25,6 +25,12 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_MESSAGE
 | `tenancy.tenants[].access.readers` | YAML only | list of string |  | Groups allowed to read messages. |
 | `tenancy.tenants[].access.members` | YAML only | list of string |  | Groups allowed to post messages and to set their own read cursors and triggers. |
 | `tenancy.tenants[].access.admins` | YAML only | list of string |  | Groups with every role. |
+| `tenancy.feed.url` | `ANY_MESSAGES_TENANCY__FEED__URL` | string |  | Full URL of the any-agents projects feed (GET, for example https://feed.example.com/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants. |
+| `tenancy.feed.token_file` | `ANY_MESSAGES_TENANCY__FEED__TOKEN_FILE` | string |  | Path of the projected ServiceAccount token (audience any-agents-projects), read on every call; required with url. |
+| `tenancy.feed.every` | `ANY_MESSAGES_TENANCY__FEED__EVERY` | duration | `30s` | Pause between polls, at least 1s. |
+| `tenancy.feed.stale` | `ANY_MESSAGES_TENANCY__FEED__STALE` | duration | `5m0s` | Failed polls for longer than this drop the feed tenants and keep the declared ones; more than every. |
+| `tenancy.feed.groups` | `ANY_MESSAGES_TENANCY__FEED__GROUPS` | list of string |  | Token groups admitted to every feed tenant; at least one with url, never *. |
+| `tenancy.feed.reserved` | `ANY_MESSAGES_TENANCY__FEED__RESERVED` | list of string |  | Ids never taken from the feed. |
 | `tenancy.agents.<name>` | `ANY_MESSAGES_TENANCY__AGENTS__<NAME>` | struct |  | Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant name, or to a list of {tenant, role} (role read or write): then the tenant is the project its session is bound to, which must be in the list, and role read gives the reader role, write the member role. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are. |
 | `access.readers` | `ANY_MESSAGES_ACCESS__READERS` | list of string |  | Groups allowed to read messages. |
 | `access.members` | `ANY_MESSAGES_ACCESS__MEMBERS` | list of string |  | Groups allowed to post messages and to set their own read cursors and triggers. |

@@ -25,6 +25,7 @@ import (
 	"github.com/szymonrychu/any-messages/internal/messages"
 	"github.com/szymonrychu/any-messages/internal/ragpush"
 	"github.com/szymonrychu/any-messages/internal/scope"
+	"github.com/szymonrychu/any-messages/internal/tenancyfeed"
 )
 
 // WithOnListen registers a callback that serve calls with the bound address
@@ -85,6 +86,11 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		ps = scope.New(cfg.Deliver.URL, cfg.Deliver.TokenFile)
 		eopts = append(eopts, engine.WithScope(ps))
 	}
+	var live *config.Live
+	if cfg.Tenancy.Feed.URL != "" {
+		live = config.NewLive(cfg.Tenancy)
+		eopts = append(eopts, engine.WithTenancy(live))
+	}
 	e, err := engine.New(ctx, cfg, tenant, eopts...)
 	if err != nil {
 		return err
@@ -92,7 +98,11 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	defer func() { err = errors.Join(err, e.Close()) }()
 	o := api.Options{Log: log, Ready: e.Ping, Auth: api.Local(e.LocalPrincipal())}
 	if iss := cfg.Auth.OIDC.Issuer; iss != "" {
-		v, err := auth.New(ctx, cfg.Auth, cfg.Tenancy, e.Resolve)
+		var aopts []auth.Option
+		if live != nil {
+			aopts = append(aopts, auth.WithLive(live))
+		}
+		v, err := auth.New(ctx, cfg.Auth, cfg.Tenancy, e.Resolve, aopts...)
 		if err != nil {
 			return err
 		}
@@ -108,13 +118,17 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	g, gctx := errgroup.WithContext(ctx)
+	if live != nil {
+		f := tenancyfeed.New(tenancyfeed.Options{Feed: cfg.Tenancy.Feed, Base: cfg.Tenancy, Live: live, Log: log})
+		g.Go(func() error { return f.Run(gctx) })
+	}
 	if cfg.Server.Has(config.RoleWorker) && cfg.Deliver.URL != "" {
 		w := deliver.New(deliver.Options{Engine: e, URL: cfg.Deliver.URL, TokenFile: cfg.Deliver.TokenFile, Log: log})
 		g.Go(func() error { return w.Run(gctx, deliver.Every) })
 	}
 	if cfg.Server.Has(config.RoleWorker) && cfg.RAG.URL != "" {
 		p := &ragpush.Pusher{Src: e, HTTP: ragpush.HTTPClient(gctx, cfg.RAG), URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log}
-		g.Go(func() error { return p.Run(gctx, e.Tenants(), cfg.RAG.Interval) })
+		g.Go(func() error { return p.Run(gctx, e.Tenants, cfg.RAG.Interval) })
 	}
 	if cfg.Server.AgentsListen != "" {
 		kc, kerr := kagentClient(cfg.Kagent)
@@ -123,7 +137,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		}
 		defer func() { err = errors.Join(err, kc.Close()) }()
 		agents := api.New(api.Options{Log: log, Ready: e.Ping, MCP: mcpserver.Handler(e, principalOf, log, mcpserver.Options{}),
-			Auth: auth.Actors{Resolver: kc.AgentResolver(auth.AgentAudience), Tenancy: cfg.Tenancy, Scope: ps}.Authenticate})
+			Auth: auth.Actors{Resolver: kc.AgentResolver(auth.AgentAudience), Tenancy: cfg.Tenancy, Live: live, Scope: ps}.Authenticate})
 		only := http.NewServeMux()
 		only.Handle(api.MCPPath, agents.Handler())
 		aln, lerr := net.Listen("tcp", cfg.Server.AgentsListen)

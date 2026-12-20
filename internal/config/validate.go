@@ -121,6 +121,7 @@ func (c Config) Validate() error {
 		}
 		t.Access.validate(&p, path+".access")
 	}
+	c.Tenancy.Feed.validate(&c.Tenancy, &p)
 	for _, agent := range slices.Sorted(maps.Keys(c.Tenancy.Agents)) {
 		c.Tenancy.Agents[agent].validate(&p, "tenancy.agents."+agent)
 	}
@@ -230,5 +231,34 @@ func (c Config) validateRAG(p *problems) {
 	}
 	if c.RAG.Interval < time.Second {
 		p.add("rag.interval: must be at least 1s")
+	}
+}
+
+func (f TenancyFeed) validate(t *Tenancy, p *problems) {
+	if f.URL == "" {
+		return
+	}
+	if !deliverURL(f.URL) {
+		p.add("tenancy.feed.url: %q must be an https URL (http only to an in-cluster host ending in .svc or .svc.cluster.local), it carries the ServiceAccount token", f.URL)
+	}
+	if f.TokenFile == "" {
+		p.add("tenancy.feed.token_file: required with tenancy.feed.url")
+	}
+	if f.Every < time.Second {
+		p.add("tenancy.feed.every: must be at least 1s")
+	}
+	if f.Stale <= f.Every {
+		p.add("tenancy.feed.stale: must be more than tenancy.feed.every")
+	}
+	if len(t.Tenants) == 0 {
+		p.add("tenancy.feed.url: needs tenancy.tenants, the feed adds tenants to the declared ones")
+	}
+	if len(f.Groups) == 0 || slices.Contains(f.Groups, wildcardGroup) || slices.Contains(f.Groups, "") {
+		p.add("tenancy.feed.groups: at least one group required, none empty or %q", wildcardGroup)
+	}
+	for i, r := range f.Reserved {
+		if !tenantRe.MatchString(r) {
+			p.add("tenancy.feed.reserved[%d]: %q must match %s", i, r, tenantRe)
+		}
 	}
 }

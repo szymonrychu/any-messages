@@ -542,3 +542,18 @@ func TestServiceClientIsMarkedServiceOnly(t *testing.T) {
 		t.Fatalf("unlisted azp: %+v (%v)", p, err)
 	}
 }
+
+func TestVerifierSelectFollowsTheLiveTenancy(t *testing.T) {
+	iss := authtest.New(t)
+	live := config.NewLive(config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{{Name: "default", Groups: []string{"g"}}}})
+	v := newVerifier(t, iss, config.Claims{Groups: "groups"}, live.Load(), same, auth.WithLive(live))
+	p := messages.Principal{Groups: []string{"g"}}
+	if _, err := v.Select(p, "b"); !errors.Is(err, messages.ErrForbidden) {
+		t.Fatalf("before the swap: err = %v", err)
+	}
+	live.Store(config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{{Name: "default", Groups: []string{"g"}}, {Name: "b", Groups: []string{"g"}}}})
+	got, err := v.Select(p, "b")
+	if err != nil || got.TenantID != "b" {
+		t.Fatalf("after the swap: %+v, %v", got, err)
+	}
+}

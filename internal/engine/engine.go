@@ -18,11 +18,21 @@ type Engine struct {
 	st     *store.Store
 	tenant messages.TenantID // the local tenant, "" when opened for every tenant
 	scope  scope.Source
+	live   *config.Live
 }
 
 type Option func(*Engine)
 
 func WithScope(s scope.Source) Option { return func(e *Engine) { e.scope = s } }
+
+func WithTenancy(l *config.Live) Option { return func(e *Engine) { e.live = l } }
+
+func (e *Engine) tenancy() config.Tenancy {
+	if e.live != nil {
+		return e.live.Load()
+	}
+	return e.cfg.Tenancy
+}
 
 var _ messages.Service = (*Engine)(nil)
 
@@ -51,7 +61,7 @@ func (e *Engine) LocalPrincipal() messages.Principal {
 	lp := e.cfg.Local.Principal
 	t := e.tenant
 	if t == "" {
-		t = messages.TenantID(e.cfg.Tenancy.DefaultTenant)
+		t = messages.TenantID(e.tenancy().DefaultTenant)
 	}
 	return e.Resolve(messages.Principal{
 		Subject: lp.Subject, TenantID: t, Groups: lp.Groups,
@@ -71,12 +81,13 @@ func (e *Engine) Tenants() []messages.TenantID {
 	if e.tenant != "" {
 		return []messages.TenantID{e.tenant}
 	}
+	ten := e.tenancy()
 	var out []messages.TenantID
-	for _, tc := range e.cfg.Tenancy.Tenants {
+	for _, tc := range ten.Tenants {
 		out = append(out, messages.TenantID(tc.Name))
 	}
 	if out == nil {
-		out = []messages.TenantID{messages.TenantID(e.cfg.Tenancy.DefaultTenant)}
+		out = []messages.TenantID{messages.TenantID(ten.DefaultTenant)}
 	}
 	return out
 }
@@ -84,7 +95,7 @@ func (e *Engine) Tenants() []messages.TenantID {
 // access is the tenant's own access block when non-empty, else the top-level one.
 func (e *Engine) access(t messages.TenantID) messages.Access {
 	a := e.cfg.Access
-	for _, tc := range e.cfg.Tenancy.Tenants {
+	for _, tc := range e.tenancy().Tenants {
 		if messages.TenantID(tc.Name) == t && !tc.Access.IsZero() {
 			a = tc.Access
 		}

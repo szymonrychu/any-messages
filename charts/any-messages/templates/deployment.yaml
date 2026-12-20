@@ -24,7 +24,7 @@ spec:
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
-      {{- if .Values.deliver.enabled }}
+      {{- if include "any-messages.ownServiceAccount" . }}
       serviceAccountName: {{ include "any-messages.fullname" . }}
       {{- end }}
       {{- with .Values.imagePullSecrets }}
@@ -71,6 +71,10 @@ spec:
             - name: ANY_MESSAGES_DELIVER__TOKEN_FILE
               value: /var/run/secrets/any-agents-deliver/token
             {{- end }}
+            {{- if include "any-messages.feedOn" . }}
+            - name: ANY_MESSAGES_TENANCY__FEED__TOKEN_FILE
+              value: /var/run/secrets/any-agents-projects/token
+            {{- end }}
           ports:
             - name: http
               containerPort: {{ .Values.containerPort }}
@@ -107,6 +111,11 @@ spec:
               mountPath: /var/run/secrets/any-agents-deliver
               readOnly: true
             {{- end }}
+            {{- if include "any-messages.feedOn" . }}
+            - name: feed-token
+              mountPath: /var/run/secrets/any-agents-projects
+              readOnly: true
+            {{- end }}
             {{- if include "any-messages.usesSqlite" . }}
             - name: data
               mountPath: /data
@@ -124,6 +133,15 @@ spec:
               - serviceAccountToken:
                   audience: {{ .Values.deliver.audience | quote }}
                   expirationSeconds: {{ .Values.deliver.expirationSeconds }}
+                  path: token
+        {{- end }}
+        {{- if include "any-messages.feedOn" . }}
+        - name: feed-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.feed.audience | quote }}
+                  expirationSeconds: {{ .Values.feed.expirationSeconds }}
                   path: token
         {{- end }}
         {{- if include "any-messages.usesSqlite" . }}
