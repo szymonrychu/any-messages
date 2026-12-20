@@ -1,11 +1,16 @@
 package engine_test
 
 import (
+	"context"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/szymonrychu/any-messages/internal/auth"
 	"github.com/szymonrychu/any-messages/internal/config"
+	"github.com/szymonrychu/any-messages/internal/engine"
 	"github.com/szymonrychu/any-messages/internal/messages"
+	"github.com/szymonrychu/any-messages/internal/scope"
 )
 
 func agent(tenant messages.TenantID, name, session string) messages.Principal {
@@ -73,4 +78,38 @@ func TestAgentTenantFailsClosedWithSeveralTenants(t *testing.T) {
 	if err != nil || m.SenderID != "session:s9" || m.SenderKind != messages.SenderAgent {
 		t.Fatalf("agent post: %+v %v", m, err)
 	}
+}
+
+type fakeScope map[string]string
+
+func (f fakeScope) Project(_ context.Context, session string, _ time.Time) (string, error) {
+	if p, ok := f[session]; ok {
+		return p, nil
+	}
+	return "", scope.ErrUnknownSession
+}
+
+func TestChannelInviteRefusesASessionBoundElsewhere(t *testing.T) {
+	cfg := config.Default()
+	cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "messages.db")}
+	cfg.Access = config.Access{Admins: []string{"adm"}}
+	e, err := engine.New(t.Context(), &cfg, "", engine.WithScope(fakeScope{"sa": "a", "sb": "b", "sg": "global"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	ctx := t.Context()
+	admin := who(tenantA, "adm")
+	if _, err := e.ChannelCreate(ctx, admin, "build", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ChannelInvite(ctx, admin, "build", "sa", ""); err != nil {
+		t.Fatalf("session of the channel's tenant: %v", err)
+	}
+	for _, session := range []string{"sb", "sg"} {
+		_, err := e.ChannelInvite(ctx, admin, "build", session, "")
+		wantErr(t, err, messages.ErrForbidden)
+	}
+	_, err = e.ChannelInvite(ctx, admin, "build", "unknown", "")
+	wantErr(t, err, messages.ErrNotFound)
 }

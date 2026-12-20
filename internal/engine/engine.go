@@ -8,6 +8,7 @@ import (
 
 	"github.com/szymonrychu/any-messages/internal/config"
 	"github.com/szymonrychu/any-messages/internal/messages"
+	"github.com/szymonrychu/any-messages/internal/scope"
 	"github.com/szymonrychu/any-messages/internal/store"
 )
 
@@ -16,17 +17,26 @@ type Engine struct {
 	cfg    *config.Config
 	st     *store.Store
 	tenant messages.TenantID // the local tenant, "" when opened for every tenant
+	scope  scope.Source
 }
+
+type Option func(*Engine)
+
+func WithScope(s scope.Source) Option { return func(e *Engine) { e.scope = s } }
 
 var _ messages.Service = (*Engine)(nil)
 
 // New opens the store of tenant (cfg.DatabaseFor); tenant "" opens the shared database.
-func New(ctx context.Context, cfg *config.Config, tenant string) (*Engine, error) {
+func New(ctx context.Context, cfg *config.Config, tenant string, opts ...Option) (*Engine, error) {
 	st, err := store.Open(ctx, cfg.DatabaseFor(tenant))
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{cfg: cfg, st: st, tenant: messages.TenantID(tenant)}, nil
+	e := &Engine{cfg: cfg, st: st, tenant: messages.TenantID(tenant)}
+	for _, o := range opts {
+		o(e)
+	}
+	return e, nil
 }
 
 // Close closes the store.

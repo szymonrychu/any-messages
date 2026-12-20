@@ -80,10 +80,12 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		}
 	}
 	var ps scope.Source
+	var eopts []engine.Option
 	if cfg.Deliver.URL != "" {
 		ps = scope.New(cfg.Deliver.URL, cfg.Deliver.TokenFile)
+		eopts = append(eopts, engine.WithScope(ps))
 	}
-	e, err := engine.New(ctx, cfg, tenant)
+	e, err := engine.New(ctx, cfg, tenant, eopts...)
 	if err != nil {
 		return err
 	}
