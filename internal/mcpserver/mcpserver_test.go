@@ -3,12 +3,14 @@ package mcpserver
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +18,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/szymonrychu/any-messages/internal/config"
+	"github.com/szymonrychu/any-messages/internal/engine"
 	"github.com/szymonrychu/any-messages/internal/messages"
 	"github.com/szymonrychu/any-messages/internal/messages/messagestest"
 )
@@ -209,5 +213,104 @@ func TestHandlerAnswersStatelessJSON(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") || !strings.Contains(string(b), `"probe"`) {
 		t.Errorf("= %d %s %s", resp.StatusCode, resp.Header.Get("Content-Type"), b)
+	}
+}
+
+// newEngine opens an engine on a temp SQLite file with groups r, m and adm
+// holding reader, member and admin.
+func newEngine(t *testing.T) *engine.Engine {
+	t.Helper()
+	cfg := config.Default()
+	cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "messages.db")}
+	cfg.Access = config.Access{Readers: []string{"r"}, Members: []string{"m"}, Admins: []string{"adm"}}
+	e, err := engine.New(t.Context(), &cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	return e
+}
+
+func as(groups ...string) messages.Principal {
+	return messages.Principal{Subject: "u-" + groups[0], TenantID: "a", Groups: groups}
+}
+
+func structured[T any](t *testing.T, res *mcp.CallToolResult) T {
+	t.Helper()
+	if res.IsError {
+		t.Fatalf("tool error: %v", res.Content[0].(*mcp.TextContent).Text)
+	}
+	b, _ := json.Marshal(res.StructuredContent)
+	var out T
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestAReaderSeesNoPostOrAdminToolAndIsRefusedByName(t *testing.T) {
+	e := newEngine(t)
+	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", ""); err != nil {
+		t.Fatal(err)
+	}
+	cs := connectTo(t, e, Fixed(as("r")))
+	list, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range list.Tools {
+		names = append(names, tool.Name)
+	}
+	slices.Sort(names)
+	want := []string{"channel_history", "channel_list", "channel_members", "message_wait", "thread_get", "unread_summary"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("reader tools = %v, want %v", names, want)
+	}
+	res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "channel_archive", Arguments: map[string]any{"name": "build"}})
+	if err != nil || !res.IsError || !strings.HasPrefix(res.Content[0].(*mcp.TextContent).Text, "forbidden") {
+		t.Fatalf("channel_archive by a reader = %+v %v", res, err)
+	}
+}
+
+func TestAMemberPostsAndReadsHistoryWithACursor(t *testing.T) {
+	e := newEngine(t)
+	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", ""); err != nil {
+		t.Fatal(err)
+	}
+	cs := connectTo(t, e, Fixed(as("m")))
+	call := func(name string, args map[string]any) *mcp.CallToolResult {
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	posted := structured[map[string]any](t, call("message_post", map[string]any{"channel": "build", "body": "green"}))
+	page := structured[messages.Page](t, call("channel_history", map[string]any{"channel": "build"}))
+	if len(page.Items) != 1 || page.Items[0].Body != "green" || page.Items[0].ID.String() != posted["id"] || page.NextCursor == 0 {
+		t.Fatalf("history = %+v after posting %v", page, posted)
+	}
+	call("message_post", map[string]any{"channel": "build", "body": "deployed"})
+	next := structured[messages.Page](t, call("channel_history", map[string]any{"channel": "build", "after": page.NextCursor.String()}))
+	if len(next.Items) != 1 || next.Items[0].Body != "deployed" {
+		t.Fatalf("history after the cursor = %+v", next)
+	}
+}
+
+func TestInstructionsStayShortWithFiftyChannels(t *testing.T) {
+	var channels []messages.Channel
+	for i := range 50 {
+		channels = append(channels, messages.Channel{Name: fmt.Sprintf("%02d-%s", i, strings.Repeat("x", 61)), State: messages.StateOpen, Kind: messages.KindChannel})
+	}
+	svc := &messagestest.Fake{
+		RolesFunc: func(context.Context, messages.Principal) ([]messages.Role, error) { return messages.Roles, nil },
+		ChannelListFunc: func(context.Context, messages.Principal, bool) ([]messages.Channel, error) {
+			return channels, nil
+		},
+	}
+	got := connectTo(t, svc, Fixed(as("adm"))).InitializeResult().Instructions
+	if len(got) >= 2048 || !strings.Contains(got, channels[0].Name) || !strings.Contains(got, "role=\"admin\"") || !strings.Contains(got, "channel_create") {
+		t.Fatalf("%d characters:\n%s", len(got), got)
 	}
 }

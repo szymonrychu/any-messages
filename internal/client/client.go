@@ -268,3 +268,78 @@ func (s *Service) Roles(ctx context.Context, _ messages.Principal) ([]messages.R
 	w, err := s.Whoami(ctx)
 	return w.Roles, err
 }
+
+// ChannelList is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelList(_ context.Context, _ messages.Principal, _ bool) ([]messages.Channel, error) {
+	return nil, messages.ErrNotImplemented
+}
+
+// ChannelHistory is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelHistory(_ context.Context, _ messages.Principal, _ messages.Filter) (messages.Page, error) {
+	return messages.Page{}, messages.ErrNotImplemented
+}
+
+// MessageWait is not served by a remote instance: its HTTP route does not exist.
+func (*Service) MessageWait(_ context.Context, _ messages.Principal, _ messages.Filter, _ time.Duration) (messages.Page, error) {
+	return messages.Page{}, messages.ErrNotImplemented
+}
+
+// ChannelMembers is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelMembers(_ context.Context, _ messages.Principal, _ string) ([]messages.Member, error) {
+	return nil, messages.ErrNotImplemented
+}
+
+// ThreadGet is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ThreadGet(_ context.Context, _ messages.Principal, _ string, _ messages.MessageID, _ messages.Filter) (messages.Thread, error) {
+	return messages.Thread{}, messages.ErrNotImplemented
+}
+
+// UnreadSummary is not served by a remote instance: its HTTP route does not exist.
+func (*Service) UnreadSummary(_ context.Context, _ messages.Principal, _ bool) ([]messages.Unread, error) {
+	return nil, messages.ErrNotImplemented
+}
+
+// MessagePost is not served by a remote instance: its HTTP route does not exist.
+func (*Service) MessagePost(_ context.Context, _ messages.Principal, _ messages.Post) (messages.Message, error) {
+	return messages.Message{}, messages.ErrNotImplemented
+}
+
+// DMPost is not served by a remote instance: its HTTP route does not exist.
+func (*Service) DMPost(_ context.Context, _ messages.Principal, _, _ string) (messages.Message, error) {
+	return messages.Message{}, messages.ErrNotImplemented
+}
+
+// ChannelMark is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelMark(_ context.Context, _ messages.Principal, _ string, _ messages.Cursor) error {
+	return messages.ErrNotImplemented
+}
+
+// ChannelSubscribe is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelSubscribe(_ context.Context, _ messages.Principal, _, _ string) (messages.Member, error) {
+	return messages.Member{}, messages.ErrNotImplemented
+}
+
+// ChannelCreate is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelCreate(_ context.Context, _ messages.Principal, _, _ string) (messages.Channel, error) {
+	return messages.Channel{}, messages.ErrNotImplemented
+}
+
+// ChannelArchive is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelArchive(_ context.Context, _ messages.Principal, _ string) (messages.Channel, error) {
+	return messages.Channel{}, messages.ErrNotImplemented
+}
+
+// ChannelUnarchive is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelUnarchive(_ context.Context, _ messages.Principal, _ string) (messages.Channel, error) {
+	return messages.Channel{}, messages.ErrNotImplemented
+}
+
+// ChannelInvite is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelInvite(_ context.Context, _ messages.Principal, _, _, _ string) (messages.Member, error) {
+	return messages.Member{}, messages.ErrNotImplemented
+}
+
+// ChannelRemove is not served by a remote instance: its HTTP route does not exist.
+func (*Service) ChannelRemove(_ context.Context, _ messages.Principal, _, _ string) error {
+	return messages.ErrNotImplemented
+}
