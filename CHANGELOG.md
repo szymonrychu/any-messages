@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0 - 2026-12-20
+
+### Added
+
+- Tenancy follows the any-agents projects feed: live tenants and global grants. Agents without a pinned tenant are scoped by their session. Chart: projected feed token.
+
 ## v0.3.0 - 2026-12-20
 
 ### Added
