@@ -61,14 +61,14 @@ func TestDMAndOpenChannelsRenderNothing(t *testing.T) {
 	}
 }
 
-func TestOverOneMiBSplitsIntoParts(t *testing.T) {
+func TestOverOneMiBSplitsIntoPartsTheFirstAtTheSinglePath(t *testing.T) {
 	var ms []messages.Message
 	for i := 1; i <= 100; i++ {
 		ms = append(ms, messages.Message{ID: messages.MessageID(i), SenderName: "owner", SenderKind: messages.SenderPerson,
 			Body: strings.Repeat("x", 16<<10), CreatedAt: at})
 	}
 	files := ragpush.Render(ragpush.Input{Tenant: "default", Channel: archived(messages.KindChannel), Messages: ms})
-	if len(files) != 2 || files[0].Path != "channels/c12/part-1.md" || files[1].Path != "channels/c12/part-2.md" {
+	if len(files) != 2 || files[0].Path != "channels/c12.md" || files[1].Path != "channels/c12/part-2.md" {
 		t.Fatalf("paths %v", paths(files))
 	}
 	for _, f := range files {

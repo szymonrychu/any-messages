@@ -28,8 +28,10 @@ type Input struct {
 }
 
 // Render turns an archived channel into the documents of D16: one at
-// channels/<channel-id>.md, or parts channels/<channel-id>/part-<n>.md when
-// over MaxPart. A dm or an open channel renders nothing.
+// channels/<channel-id>.md and, over MaxPart, parts 2 to n at
+// channels/<channel-id>/part-<n>.md. Part 1 keeps the single path, so a
+// conversation that grows past MaxPart and is archived again overwrites every
+// document it had. A dm or an open channel renders nothing.
 func Render(in Input) []File {
 	c := in.Channel
 	if c.Kind == messages.KindDM || c.State != messages.StateArchived {
@@ -56,8 +58,10 @@ func Render(in Input) []File {
 	for i, p := range parts {
 		path := "channels/" + c.ID.String() + ".md"
 		part := ""
-		if len(parts) > 1 {
+		if i > 0 {
 			path = fmt.Sprintf("channels/%s/part-%d.md", c.ID, i+1)
+		}
+		if len(parts) > 1 {
 			part = fmt.Sprintf("- Part: %d of %d\n", i+1, len(parts))
 		}
 		out[i] = File{Path: path, Body: header(in, part) + strings.Join(p, ""), Meta: meta}
