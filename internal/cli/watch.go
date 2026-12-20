@@ -44,7 +44,7 @@ func follow(ctx context.Context, svc messages.Service, p messages.Principal, f m
 		if err := fn(page.NextCursor, nil); err != nil {
 			return err
 		}
-		f.After = page.NextCursor
+		f.After, f.AfterSet = page.NextCursor, true
 	}
 }
 
@@ -79,9 +79,7 @@ func newWatchCmd() *cobra.Command {
 			defer stop()
 			cmd.SetContext(ctx)
 			print := func(c messages.Cursor, m *messages.Message) error {
-				if c != 0 {
-					f.After = c
-				}
+				f.After, f.AfterSet = c, true
 				switch {
 				case m == nil:
 					return nil

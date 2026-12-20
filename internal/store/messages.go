@@ -127,6 +127,7 @@ type MessageQuery struct {
 	Thread     messages.MessageID   // the root and its replies
 	RootsOnly  bool                 // no replies
 	After      int64                // seq strictly greater, oldest first
+	Forward    bool                 // oldest first after After, also when it is 0
 	Before     int64                // seq strictly smaller, newest first
 	Limit      int
 }
@@ -158,7 +159,7 @@ func (tx *Tx) Messages(ctx context.Context, t messages.TenantID, q MessageQuery)
 	if q.Before > 0 {
 		stmt, args = stmt+` AND m.seq < ?`, append(args, q.Before)
 	}
-	if q.After > 0 {
+	if q.After > 0 || q.Forward {
 		stmt, args = stmt+` AND m.seq > ? ORDER BY m.seq`, append(args, q.After)
 	} else {
 		stmt += ` ORDER BY m.seq DESC`

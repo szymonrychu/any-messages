@@ -291,7 +291,11 @@ func query(f messages.Filter) url.Values {
 	if f.Thread != 0 {
 		q.Set("thread", f.Thread.String())
 	}
-	set("since", f.After.String())
+	if f.AfterSet {
+		q.Set("since", f.After.Explicit())
+	} else {
+		set("since", f.After.String())
+	}
 	set("before", f.Before.String())
 	if f.Limit > 0 {
 		q.Set("limit", strconv.Itoa(f.Limit))

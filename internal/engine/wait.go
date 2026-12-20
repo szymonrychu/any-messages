@@ -34,7 +34,8 @@ func (e *Engine) MessageWait(ctx context.Context, p messages.Principal, f messag
 	if err := e.touch(ctx, p, f.Channels); err != nil {
 		return messages.Page{}, err
 	}
-	if f.After == 0 {
+	if f.After == 0 && !f.AfterSet {
+		f.AfterSet = true
 		err := e.read(ctx, p, messages.RoleRead, func(tx *store.Tx) error {
 			head, err := tx.Head(ctx, p.TenantID)
 			f.After = messages.Cursor(head)

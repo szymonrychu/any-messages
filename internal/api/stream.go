@@ -81,22 +81,17 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
-		f.After = page.NextCursor
+		f.After, f.AfterSet = page.NextCursor, true
 	}
 }
 
 // tail ends the block of a read: a heartbeat comment when it found nothing
-// and the id of the cursor to resume from.
+// and the id of the cursor to resume from, the zero one included.
 func tail(page messages.Page) string {
 	var b strings.Builder
 	if len(page.Items) == 0 {
 		b.WriteString(": heartbeat\n")
 	}
-	if page.NextCursor != 0 {
-		b.WriteString("id: " + page.NextCursor.String() + "\n")
-	}
-	if b.Len() == 0 {
-		return ""
-	}
-	return b.String() + "\n"
+	b.WriteString("id: " + page.NextCursor.Explicit() + "\n\n")
+	return b.String()
 }

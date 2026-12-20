@@ -142,3 +142,36 @@ func TestStreamSendsOnlyMatchingMessagesAndResumesAfterLastEventID(t *testing.T)
 		t.Fatalf("after Last-Event-ID: %+v", got)
 	}
 }
+
+func TestStreamOnAnEmptyTenantResumesFromTheStart(t *testing.T) {
+	e := newEngine(t)
+	me := e.LocalPrincipal()
+	ts := httptest.NewServer(api.New(api.Options{Service: e, Auth: api.Local(me)}).Handler())
+	t.Cleanup(ts.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/v1/stream", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := ""
+	for sc := bufio.NewScanner(resp.Body); sc.Scan() && sc.Text() != ""; {
+		if id, ok := strings.CutPrefix(sc.Text(), "id: "); ok {
+			head = id
+		}
+	}
+	_ = resp.Body.Close()
+	cancel()
+	if head == "" {
+		t.Fatal("no head cursor on an empty tenant")
+	}
+	if _, err := e.ChannelCreate(t.Context(), me, "x", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.MessagePost(t.Context(), me, messages.Post{Channel: "x", Body: "while away"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readEvents(t, ts.URL+"/api/v1/stream", head, 1); len(got) != 1 || got[0].data.Body != "while away" {
+		t.Fatalf("after resuming from %q: %+v", head, got)
+	}
+}

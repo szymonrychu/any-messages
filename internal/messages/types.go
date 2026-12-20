@@ -138,6 +138,12 @@ func (c Cursor) String() string {
 	return base64.RawURLEncoding.EncodeToString([]byte("s" + strconv.FormatInt(int64(c), 10)))
 }
 
+// Explicit is the opaque form of c that names a position even for zero (the
+// start of the log), which String writes as "" (none).
+func (c Cursor) Explicit() string {
+	return base64.RawURLEncoding.EncodeToString([]byte("s" + strconv.FormatInt(int64(c), 10)))
+}
+
 // MarshalText writes the opaque form.
 func (c Cursor) MarshalText() ([]byte, error) { return []byte(c.String()), nil }
 
@@ -242,8 +248,11 @@ type Filter struct {
 	MentionsOnly bool      `json:"mentions_only,omitempty"`
 	Thread       MessageID `json:"thread,omitempty"`
 	After        Cursor    `json:"after,omitempty"`
-	Before       Cursor    `json:"before,omitempty"`
-	Limit        int       `json:"limit,omitempty"`
+	// AfterSet says After was given, even as the zero cursor: reads go
+	// forward from it instead of from the newest message or from now.
+	AfterSet bool   `json:"-"`
+	Before   Cursor `json:"before,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
 }
 
 // Page is one read: the messages oldest first, the cursor to read on from and

@@ -68,6 +68,7 @@ func filterOf(cmd *cobra.Command) (f messages.Filter, err error) {
 	if f.After, err = messages.ParseCursor(v); err != nil {
 		return f, usagef("--since: %v", err)
 	}
+	f.AfterSet = v != ""
 	return f, nil
 }
 
@@ -142,7 +143,7 @@ func newWaitCmd() *cobra.Command {
 			}
 			timeout, _ := cmd.Flags().GetDuration("timeout")
 			return withService(cmd, func(ctx context.Context, svc messages.Service, p messages.Principal) error {
-				page, err := svc.MessageWait(ctx, p, messages.Filter{Channels: f.Channels, After: f.After}, timeout)
+				page, err := svc.MessageWait(ctx, p, messages.Filter{Channels: f.Channels, After: f.After, AfterSet: f.AfterSet}, timeout)
 				if err != nil {
 					return err
 				}

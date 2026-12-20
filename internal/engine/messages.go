@@ -141,7 +141,8 @@ func (e *Engine) query(ctx context.Context, tx *store.Tx, p messages.Principal, 
 		limit = DefaultHistory
 	}
 	limit = min(limit, MaxHistory)
-	q := store.MessageQuery{ChannelIDs: ids, Sender: f.Sender, Thread: f.Thread, RootsOnly: rootsOnly, After: int64(f.After), Before: int64(f.Before), Limit: limit + 1}
+	back := f.After == 0 && !f.AfterSet
+	q := store.MessageQuery{ChannelIDs: ids, Sender: f.Sender, Thread: f.Thread, RootsOnly: rootsOnly, After: int64(f.After), Forward: !back, Before: int64(f.Before), Limit: limit + 1}
 	if f.MentionsOnly {
 		q.Mention = p.MemberID()
 	}
@@ -154,17 +155,17 @@ func (e *Engine) query(ctx context.Context, tx *store.Tx, p messages.Principal, 
 	}
 	page := messages.Page{Truncated: len(items) > limit}
 	items = items[:min(len(items), limit)]
-	if f.After == 0 {
+	if back {
 		slices.Reverse(items)
 	}
 	from, to := 0, len(items)
 	for size, i := 0, 0; i < len(items); i++ {
 		k := i // forward reads keep the oldest, the others the newest
-		if f.After == 0 {
+		if back {
 			k = len(items) - 1 - i
 		}
 		if size += len(items[k].Body); size > MaxResult {
-			if page.Truncated = true; f.After == 0 {
+			if page.Truncated = true; back {
 				from = k + 1
 			} else {
 				to = k

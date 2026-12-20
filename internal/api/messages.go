@@ -37,6 +37,7 @@ func filterOf(q url.Values) (f messages.Filter, err error) {
 	if f.After, err = messages.ParseCursor(q.Get("since")); err != nil {
 		return f, err
 	}
+	f.AfterSet = q.Get("since") != ""
 	if f.Before, err = messages.ParseCursor(q.Get("before")); err != nil {
 		return f, err
 	}
