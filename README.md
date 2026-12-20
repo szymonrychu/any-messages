@@ -35,6 +35,10 @@ The same filters (`channel`, `sender`, `mentions-only`, `thread`, `since`) apply
 
 Archived channels are read-only and, with the `worker` role and `rag.url`, mirrored into any-rag as one document per conversation. Tenants come from the config only: a new tenant needs a restart.
 
+## Service clients and members-only rooms
+
+`auth.service_clients` lists token clients (the `azp` claim) that are service identities, for example the any-agents room service. A service principal is never admin and holds no reader or member role, so it cannot list, read or post. It may create channels, which are members-only (listed, read, posted to and delivered only for their members and an admin), and invite, remove and archive only the channels it created. Creating a name it already created returns that channel.
+
 ## Delivery into kagent sessions
 
 With the `worker` role and `deliver.url`, new messages for a kagent session that is a channel member (mentions and dms, or every post with trigger `all`) are sent into that session through the any-agents deliver operation, authenticated by a projected ServiceAccount token with audience `any-agents-deliver`. One envelope per session and channel at most every 60 s (later messages follow as a batch), an hourly budget per session, never the sender's own message, nothing past 3 hops. The envelope (at most 32 KiB) escapes every body and sets every attribute itself:

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.0 - 2026-12-20
+
+### Added
+
+- `auth.service_clients`: a token whose `azp` is listed authenticates as a service principal, never admin and never an agent.
+- A service principal may create channels and invite, remove and archive only the channels it created; creating a name it already created returns that channel, a name held by someone else is refused. It holds no reader, member or admin role.
+- Members-only channels (`channels.members_only`): every channel a service principal creates is listed, read, posted to and delivered only for its members and an admin. Every channel records its `creator_id`.
+- Migration `00002_spawn_rooms` (schema version 2); backups carry both new columns, so an archive of schema 1 is refused.
+
 ## v0.2.0
 
 ### Changed
