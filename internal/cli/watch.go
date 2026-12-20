@@ -21,12 +21,13 @@ const reconnectDelay = time.Second
 // streamer is what the remote client offers: the SSE stream of
 // /api/v1/stream from f.After, until the connection ends.
 type streamer interface {
-	Stream(ctx context.Context, f messages.Filter, fn func(messages.Message) error) error
+	Stream(ctx context.Context, f messages.Filter, fn func(messages.Cursor, *messages.Message) error) error
 }
 
-// follow calls fn with every new message matching f: over the stream of a
-// remote, else by waiting on the service in a loop.
-func follow(ctx context.Context, svc messages.Service, p messages.Principal, f messages.Filter, fn func(messages.Message) error) error {
+// follow calls fn with every new message matching f and with every cursor
+// to resume from (m nil): over the stream of a remote, else by waiting on
+// the service in a loop.
+func follow(ctx context.Context, svc messages.Service, p messages.Principal, f messages.Filter, fn func(messages.Cursor, *messages.Message) error) error {
 	if s, ok := svc.(streamer); ok {
 		return s.Stream(ctx, f, fn)
 	}
@@ -36,9 +37,12 @@ func follow(ctx context.Context, svc messages.Service, p messages.Principal, f m
 			return err
 		}
 		for _, m := range page.Items {
-			if err := fn(m); err != nil {
+			if err := fn(m.Cursor, &m); err != nil {
 				return err
 			}
+		}
+		if err := fn(page.NextCursor, nil); err != nil {
+			return err
 		}
 		f.After = page.NextCursor
 	}
@@ -60,7 +64,7 @@ func newWatchCmd() *cobra.Command {
 		Use:   "watch",
 		Short: "Print new messages as they are posted, filtered, until interrupted",
 		Long: "Stream new messages over /api/v1/stream (or, without remote.url, from the local database), one line each or one JSON object per line with -o json. " +
-			"After a dropped connection it reconnects from the last message it printed, so nothing is lost or printed twice.",
+			"It starts from the newest message at subscribe time (or --since) and, after a dropped connection, reconnects from the last cursor the server handed out, so nothing is lost or printed twice.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			f, err := filterOf(cmd)
@@ -74,12 +78,17 @@ func newWatchCmd() *cobra.Command {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			cmd.SetContext(ctx)
-			print := func(m messages.Message) error {
-				f.After = m.Cursor
-				if format == formatJSON {
+			print := func(c messages.Cursor, m *messages.Message) error {
+				if c != 0 {
+					f.After = c
+				}
+				switch {
+				case m == nil:
+					return nil
+				case format == formatJSON:
 					return printJSONLine(cmd.OutOrStdout(), m)
 				}
-				return messageLine(cmd.OutOrStdout(), m)
+				return messageLine(cmd.OutOrStdout(), *m)
 			}
 			return withService(cmd, func(ctx context.Context, svc messages.Service, p messages.Principal) error {
 				for {

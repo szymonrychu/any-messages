@@ -420,9 +420,11 @@ func (s *Service) ChannelRemove(ctx context.Context, _ messages.Principal, chann
 }
 
 // Stream reads /api/v1/stream with the filters of f from f.After and calls fn
-// with every message, in order, until the server ends the stream (nil), the
+// with every cursor the server hands out, in order: with its message, or with
+// nil for a block that only moves the cursor (the head at subscribe time,
+// heartbeats). It returns when the server ends the stream (nil), the
 // connection breaks, ctx ends or fn fails.
-func (s *Service) Stream(ctx context.Context, f messages.Filter, fn func(messages.Message) error) error {
+func (s *Service) Stream(ctx context.Context, f messages.Filter, fn func(messages.Cursor, *messages.Message) error) error {
 	f.Before, f.Limit = 0, 0
 	resp, err := s.send(ctx, http.MethodGet, "/stream", query(f), nil, "")
 	if err != nil {
@@ -431,27 +433,42 @@ func (s *Service) Stream(ctx context.Context, f messages.Filter, fn func(message
 	defer func() { _ = resp.Body.Close() }()
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(nil, maxEvent)
-	event, data := "", ""
+	id, event, data := "", "", ""
 	for sc.Scan() {
 		field, value, _ := strings.Cut(sc.Text(), ":")
 		value = strings.TrimPrefix(value, " ")
 		switch field {
+		case "id":
+			id = value
 		case "event":
 			event = value
 		case "data":
 			data += value
 		case "":
-			if event == "message" && data != "" {
-				var m messages.Message
-				if err := json.Unmarshal([]byte(data), &m); err != nil {
-					return fmt.Errorf("stream event: %w", err)
-				}
-				if err := fn(m); err != nil {
-					return err
-				}
+			if err := dispatch(id, event, data, fn); err != nil {
+				return err
 			}
-			event, data = "", ""
+			id, event, data = "", "", ""
 		}
 	}
 	return sc.Err()
+}
+
+// dispatch hands one stream block to fn; a block without an id is a comment.
+func dispatch(id, event, data string, fn func(messages.Cursor, *messages.Message) error) error {
+	if id == "" {
+		return nil
+	}
+	c, err := messages.ParseCursor(id)
+	if err != nil {
+		return fmt.Errorf("stream id: %w", err)
+	}
+	if event != "message" {
+		return fn(c, nil)
+	}
+	var m messages.Message
+	if err := json.Unmarshal([]byte(data), &m); err != nil {
+		return fmt.Errorf("stream event: %w", err)
+	}
+	return fn(c, &m)
 }

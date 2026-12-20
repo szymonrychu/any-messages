@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/szymonrychu/any-messages/internal/api"
 	"github.com/szymonrychu/any-messages/internal/config"
@@ -63,7 +64,8 @@ func readEvents(t *testing.T, url, lastEventID string, n int) []event {
 	return out
 }
 
-func TestStreamSendsOnlyMatchingMessagesAndResumesAfterLastEventID(t *testing.T) {
+func newEngine(t *testing.T) *engine.Engine {
+	t.Helper()
 	cfg := config.Default()
 	cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "messages.db")}
 	cfg.Access = config.Access{Members: []string{"m"}}
@@ -72,6 +74,40 @@ func TestStreamSendsOnlyMatchingMessagesAndResumesAfterLastEventID(t *testing.T)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.Close() })
+	return e
+}
+
+func TestStreamWithoutSinceSendsTheHeadCursorAtOnce(t *testing.T) {
+	e := newEngine(t)
+	me := e.LocalPrincipal()
+	if _, err := e.ChannelCreate(t.Context(), me, "x", ""); err != nil {
+		t.Fatal(err)
+	}
+	last, err := e.MessagePost(t.Context(), me, messages.Post{Channel: "x", Body: "before"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(api.New(api.Options{Service: e, Auth: api.Local(me)}).Handler())
+	t.Cleanup(ts.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/v1/stream?channel=x", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() && sc.Text() != "" {
+		if sc.Text() == "id: "+last.Cursor.String() {
+			return
+		}
+	}
+	t.Fatalf("no head cursor %s before the first blank line: %v", last.Cursor, sc.Err())
+}
+
+func TestStreamSendsOnlyMatchingMessagesAndResumesAfterLastEventID(t *testing.T) {
+	e := newEngine(t)
 	ctx, me := t.Context(), e.LocalPrincipal()
 	a := messages.Principal{Subject: "a", Name: "a", TenantID: me.TenantID, Groups: []string{"m"}}
 	post := func(p messages.Principal, channel, body string, mentions ...string) messages.Message {

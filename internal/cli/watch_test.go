@@ -53,6 +53,69 @@ func (d *dropOnce) Flush() {
 	}
 }
 
+func TestWatchWithoutSinceLosesNothingAcrossAnEarlyReconnect(t *testing.T) {
+	server := newSession(t, "")
+	path := filepath.Join(t.TempDir(), "server.yaml")
+	if err := os.WriteFile(path, []byte(server.yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := config.Load(config.Options{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := engine.New(t.Context(), cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	ctx, me := t.Context(), e.LocalPrincipal()
+	if _, err := e.ChannelCreate(ctx, me, "x", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.MessagePost(ctx, me, messages.Post{Channel: "x", Body: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	h := api.New(api.Options{Service: e, Auth: api.Local(me)}).Handler()
+	dropped := make(chan struct{})
+	var once sync.Once
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		first := false
+		once.Do(func() { first = true })
+		if first {
+			defer close(dropped)
+			w = &dropOnce{ResponseWriter: w, drop: true}
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(ts.Close)
+	s := newSession(t, "remote: {url: '"+ts.URL+"'}\n")
+	cfgPath := filepath.Join(t.TempDir(), "cfg.yaml")
+	if err := os.WriteFile(cfgPath, []byte(s.yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out lockedBuffer
+	cmd := cli.NewRootCmd(cli.WithRemote(client.Open))
+	cmd.SetOut(&out)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--config", cfgPath, "watch", "--channel", "x"})
+	wctx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- cmd.ExecuteContext(wctx) }()
+	<-dropped
+	if _, err := e.MessagePost(ctx, me, messages.Post{Channel: "x", Body: "during the reconnect"}); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(out.String(), "during the reconnect"); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("lost the post made while reconnecting: %q", out.String())
+		}
+	}
+	cancel()
+	if err := <-done; err != nil || strings.Contains(out.String(), "old") {
+		t.Fatalf("watch: %v, printed %q", err, out.String())
+	}
+}
+
 func TestWatchPrintsOnlyMatchingMessagesAndReconnectsFromItsLastCursor(t *testing.T) {
 	server := newSession(t, "access: {members: [m]}\n")
 	path := filepath.Join(t.TempDir(), "server.yaml")

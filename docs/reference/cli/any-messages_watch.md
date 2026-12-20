@@ -4,7 +4,7 @@ Print new messages as they are posted, filtered, until interrupted
 
 ### Synopsis
 
-Stream new messages over /api/v1/stream (or, without remote.url, from the local database), one line each or one JSON object per line with -o json. After a dropped connection it reconnects from the last message it printed, so nothing is lost or printed twice.
+Stream new messages over /api/v1/stream (or, without remote.url, from the local database), one line each or one JSON object per line with -o json. It starts from the newest message at subscribe time (or --since) and, after a dropped connection, reconnects from the last cursor the server handed out, so nothing is lost or printed twice.
 
 ```
 any-messages watch [flags]
