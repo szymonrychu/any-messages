@@ -63,6 +63,7 @@ func (e *Engine) PendingDeliveries(ctx context.Context, now time.Time) (out []De
 			if err != nil {
 				return err
 			}
+			added := map[string]int{} // deliveries of this pass per member, not yet counted by the store
 			for _, d := range due {
 				if d.LastSentAt != nil && now.Sub(*d.LastSentAt) < Coalesce {
 					continue
@@ -71,7 +72,7 @@ func (e *Engine) PendingDeliveries(ctx context.Context, now time.Time) (out []De
 				if err != nil {
 					return err
 				}
-				if n >= budget {
+				if n+added[d.Member] >= budget {
 					continue
 				}
 				q := store.DeliveryQuery{Channel: d.Channel.ID, Member: d.Member, From: d.PendingFrom, MaxHop: MaxHops,
@@ -82,6 +83,7 @@ func (e *Engine) PendingDeliveries(ctx context.Context, now time.Time) (out []De
 				}
 				if len(msgs) > 0 {
 					out = append(out, Delivery{Tenant: t, Channel: d.Channel, Member: d.Member, Messages: msgs, Earlier: total - len(msgs), query: q})
+					added[d.Member]++
 				}
 			}
 			return nil

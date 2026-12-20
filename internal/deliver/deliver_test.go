@@ -195,3 +195,22 @@ func TestHourlyBudgetStopsDeliveries(t *testing.T) {
 		t.Fatalf("%d deliveries, want the budget of 2", n)
 	}
 }
+
+func TestHourlyBudgetHoldsAcrossChannelsInOnePass(t *testing.T) {
+	r := newRig(t, 1)
+	if _, err := r.e.ChannelCreate(t.Context(), admin, "ops", ""); err != nil {
+		t.Fatal(err)
+	}
+	r.invite(t, "sb", messages.TriggerAll)
+	if _, err := r.e.ChannelInvite(t.Context(), admin, "ops", "sb", messages.TriggerAll); err != nil {
+		t.Fatal(err)
+	}
+	r.post(t, admin, "in build")
+	if _, err := r.e.MessagePost(t.Context(), admin, messages.Post{Channel: "ops", Body: "in ops"}); err != nil {
+		t.Fatal(err)
+	}
+	r.pass(t, 0)
+	if n := len(r.agents.to("sb")); n != 1 {
+		t.Fatalf("%d deliveries in one pass, want the budget of 1", n)
+	}
+}
