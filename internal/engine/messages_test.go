@@ -50,7 +50,7 @@ func TestHistoryFiltersTogetherAndCaps(t *testing.T) {
 	if fmt.Sprint(ids(got.Items)) != "[hit]" || got.Truncated || got.NextCursor != got.Items[0].Cursor {
 		t.Fatalf("filtered history %v %+v", ids(got.Items), got)
 	}
-	if r, _ := e.ChannelHistory(t.Context(), a, messages.Filter{Channels: []string{"build"}, Limit: 1}); r.Items[0].Body != "hit" || !r.Truncated {
+	if r, _ := e.ChannelHistory(t.Context(), a, messages.Filter{Channels: []string{"build"}, Limit: 1}); r.Items[0].Body != "other thread" || !r.Truncated {
 		t.Fatalf("newest page %v", ids(r.Items))
 	}
 	channel(t, e, "busy")

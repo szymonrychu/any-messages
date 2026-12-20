@@ -3,16 +3,17 @@ package engine
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/szymonrychu/any-messages/internal/messages"
 	"github.com/szymonrychu/any-messages/internal/store"
 )
 
-// ChannelList lists the tenant's channels by name, archived ones only when
-// asked.
+// ChannelList lists the tenant's channels and p's dms by name, archived ones
+// only when asked.
 func (e *Engine) ChannelList(ctx context.Context, p messages.Principal, includeArchived bool) (out []messages.Channel, err error) {
 	err = e.read(ctx, p, messages.RoleRead, func(tx *store.Tx) error {
-		out, err = tx.Channels(ctx, p.TenantID, includeArchived)
+		out, err = tx.Channels(ctx, p.TenantID, p.MemberID(), includeArchived)
 		return err
 	})
 	return out, err
@@ -21,8 +22,8 @@ func (e *Engine) ChannelList(ctx context.Context, p messages.Principal, includeA
 // ChannelCreate opens a new channel; admin only.
 func (e *Engine) ChannelCreate(ctx context.Context, p messages.Principal, name, topic string) (c messages.Channel, err error) {
 	err = e.write(ctx, p, messages.RoleAdmin, func(tx *store.Tx) error {
-		if !messages.ValidName(name) {
-			return messages.Refused(messages.ErrInvalid, fmt.Sprintf("invalid input: %q is not a channel name: %s", name, messages.NameHelp))
+		if !messages.ValidName(name) || strings.HasPrefix(name, dmPrefix) {
+			return messages.Refused(messages.ErrInvalid, fmt.Sprintf("invalid input: %q is not a channel name: %s, not starting with %s", name, messages.NameHelp, dmPrefix))
 		}
 		c, err = tx.InsertChannel(ctx, p.TenantID, messages.Channel{Name: name, Topic: topic, Kind: messages.KindChannel, CreatedBy: p.By()})
 		return err

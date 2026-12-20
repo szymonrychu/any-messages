@@ -78,6 +78,9 @@ CREATE TABLE members (
     FOREIGN KEY (tenant_id, channel_id) REFERENCES channels (tenant_id, id)
 );
 
+-- Finds the dms and channels of a member.
+CREATE INDEX members_member ON members (tenant_id, member_id);
+
 CREATE TABLE deliveries (
     tenant_id         TEXT NOT NULL,
     channel_id        INTEGER NOT NULL,

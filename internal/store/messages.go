@@ -53,11 +53,13 @@ func (tx *Tx) ChannelByName(ctx context.Context, t messages.TenantID, name strin
 	return c, notFound(err, messages.NotFound("channel %s", name))
 }
 
-// Channels lists the tenant's channels of kind channel by name, archived ones
-// only when asked.
-func (tx *Tx) Channels(ctx context.Context, t messages.TenantID, includeArchived bool) ([]messages.Channel, error) {
-	return collect(ctx, tx, scanChannel, `SELECT `+channelCols+` FROM channels
-		WHERE tenant_id = ? AND kind = 'channel' AND (? OR state = 'open') ORDER BY name`, t, includeArchived)
+// Channels lists by name the tenant's channels of kind channel and the dms
+// member is a current member of, archived ones only when asked.
+func (tx *Tx) Channels(ctx context.Context, t messages.TenantID, member string, includeArchived bool) ([]messages.Channel, error) {
+	return collect(ctx, tx, scanChannel, `SELECT `+channelCols+` FROM channels c
+		WHERE tenant_id = ? AND (? OR state = 'open') AND (kind = 'channel' OR EXISTS (SELECT 1 FROM members b
+			WHERE b.tenant_id = c.tenant_id AND b.channel_id = c.id AND b.member_id = ? AND b.removed_at IS NULL))
+		ORDER BY name`, t, includeArchived, member)
 }
 
 // SetChannelState moves a channel to state, stamping archived_at on archive
@@ -123,6 +125,7 @@ type MessageQuery struct {
 	Sender     string               // sender id or name
 	Mention    string               // a member id the message mentions
 	Thread     messages.MessageID   // the root and its replies
+	RootsOnly  bool                 // no replies
 	After      int64                // seq strictly greater, oldest first
 	Before     int64                // seq strictly smaller, newest first
 	Limit      int
@@ -144,11 +147,13 @@ func (tx *Tx) Messages(ctx context.Context, t messages.TenantID, q MessageQuery)
 		stmt, args = stmt+` AND (m.sender_id = ? OR m.sender_name = ?)`, append(args, q.Sender, q.Sender)
 	}
 	if q.Mention != "" {
-		quoted, _ := json.Marshal(q.Mention)
-		stmt, args = stmt+` AND m.mentions LIKE ? ESCAPE '\'`, append(args, "%"+likeEscaper.Replace(string(quoted))+"%")
+		stmt, args = stmt+` AND m.mentions LIKE ? ESCAPE '\'`, append(args, mentionPattern(q.Mention))
 	}
 	if q.Thread != 0 {
 		stmt, args = stmt+` AND (m.id = ? OR m.reply_to = ?)`, append(args, q.Thread, q.Thread)
+	}
+	if q.RootsOnly {
+		stmt += ` AND m.reply_to IS NULL`
 	}
 	if q.Before > 0 {
 		stmt, args = stmt+` AND m.seq < ?`, append(args, q.Before)
@@ -165,6 +170,12 @@ func (tx *Tx) Messages(ctx context.Context, t messages.TenantID, q MessageQuery)
 }
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// mentionPattern is the LIKE pattern of a mentions column naming member.
+func mentionPattern(member string) string {
+	quoted, _ := json.Marshal(member)
+	return "%" + likeEscaper.Replace(string(quoted)) + "%"
+}
 
 // Head is the tenant's last committed event seq, 0 when there is none.
 func (tx *Tx) Head(ctx context.Context, t messages.TenantID) (int64, error) {

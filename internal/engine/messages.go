@@ -38,62 +38,79 @@ func senderName(p messages.Principal) (string, error) {
 	return "", messages.Refused(messages.ErrForbidden, "forbidden: the caller's name cannot be shown as a sender")
 }
 
-// MessagePost posts in.Body to an open channel as p. The sender comes from p
-// only. A body over 16 KiB, a 21st post by the sender in the channel within a
+// MessagePost posts in.Body to an open channel as p and records p as its
+// member. The sender comes from p only. A body over 16 KiB, a mention of
+// anyone but a member, a 21st post by the sender in the channel within a
 // minute and a repeat of the same body within ten minutes are refused.
 func (e *Engine) MessagePost(ctx context.Context, p messages.Principal, in messages.Post) (m messages.Message, err error) {
 	err = e.write(ctx, p, messages.RoleMember, func(tx *store.Tx) error {
-		name, err := senderName(p)
+		c, err := e.channel(ctx, tx, p, in.Channel)
 		if err != nil {
 			return err
 		}
-		if in.Body == "" || len(in.Body) > MaxBody {
-			return messages.Refused(messages.ErrInvalid, fmt.Sprintf("invalid input: the body must be 1 to %d bytes, it is %d", MaxBody, len(in.Body)))
-		}
-		c, err := tx.ChannelByName(ctx, p.TenantID, in.Channel)
-		if err != nil {
-			return err
-		}
-		if c.State == messages.StateArchived {
-			return messages.Refused(messages.ErrConflict, fmt.Sprintf("conflict: channel %s is archived and read-only", c.Name))
-		}
-		recent, repeat, err := tx.PostCounts(ctx, p.TenantID, c.ID, p.MemberID(), in.Body)
-		switch {
-		case err != nil:
-			return err
-		case repeat:
-			return messages.Refused(messages.ErrConflict, fmt.Sprintf("conflict: an identical message was posted to %s in the last %d minutes", c.Name, repeatWindowMin))
-		case recent >= PostsPerMinute:
-			return messages.Refused(messages.ErrConflict, fmt.Sprintf("conflict: at most %d posts per minute per channel; wait before posting to %s again", PostsPerMinute, c.Name))
-		}
-		if in.ReplyTo != 0 {
-			root, err := tx.Message(ctx, p.TenantID, in.ReplyTo)
-			if err != nil {
-				return err
-			}
-			if root.ChannelID != c.ID {
-				return messages.Refused(messages.ErrInvalid, fmt.Sprintf("invalid input: %s is not a message of %s", in.ReplyTo, c.Name))
-			}
-		}
-		m, err = tx.PostMessage(ctx, p.TenantID, c, messages.Message{
-			SenderKind: p.SenderKind(), SenderID: p.MemberID(), SenderName: name, SenderAdmin: e.access(p.TenantID).Allows(p, messages.RoleAdmin),
-			Body: in.Body, ReplyTo: in.ReplyTo, Mentions: in.Mentions,
-		})
+		m, err = e.post(ctx, tx, p, c, in)
 		return err
 	})
 	return m, err
 }
 
-// ChannelHistory reads one channel through f.
+// post is MessagePost into channel c, which p may see.
+func (e *Engine) post(ctx context.Context, tx *store.Tx, p messages.Principal, c messages.Channel, in messages.Post) (messages.Message, error) {
+	self, err := memberOf(p)
+	if err != nil {
+		return messages.Message{}, err
+	}
+	if in.Body == "" || len(in.Body) > MaxBody {
+		return messages.Message{}, messages.Refused(messages.ErrInvalid, fmt.Sprintf("invalid input: the body must be 1 to %d bytes, it is %d", MaxBody, len(in.Body)))
+	}
+	if c.State == messages.StateArchived {
+		return messages.Message{}, messages.Refused(messages.ErrConflict, fmt.Sprintf("conflict: channel %s is archived and read-only", c.Name))
+	}
+	recent, repeat, err := tx.PostCounts(ctx, p.TenantID, c.ID, self.ID, in.Body)
+	switch {
+	case err != nil:
+		return messages.Message{}, err
+	case repeat:
+		return messages.Message{}, messages.Refused(messages.ErrConflict, fmt.Sprintf("conflict: an identical message was posted to %s in the last %d minutes", c.Name, repeatWindowMin))
+	case recent >= PostsPerMinute:
+		return messages.Message{}, messages.Refused(messages.ErrConflict, fmt.Sprintf("conflict: at most %d posts per minute per channel; wait before posting to %s again", PostsPerMinute, c.Name))
+	}
+	if in.ReplyTo != 0 {
+		root, err := tx.Message(ctx, p.TenantID, in.ReplyTo)
+		if err != nil {
+			return messages.Message{}, err
+		}
+		if root.ChannelID != c.ID {
+			return messages.Message{}, messages.Refused(messages.ErrInvalid, fmt.Sprintf("invalid input: %s is not a message of %s", in.ReplyTo, c.Name))
+		}
+	}
+	if err := tx.TouchMember(ctx, p.TenantID, c.ID, self); err != nil {
+		return messages.Message{}, err
+	}
+	mentions, err := checkMentions(ctx, tx, p.TenantID, c, in.Mentions)
+	if err != nil {
+		return messages.Message{}, err
+	}
+	return tx.PostMessage(ctx, p.TenantID, c, messages.Message{
+		SenderKind: self.Kind, SenderID: self.ID, SenderName: self.Name, SenderAdmin: e.access(p.TenantID).Allows(p, messages.RoleAdmin),
+		Body: in.Body, ReplyTo: in.ReplyTo, Mentions: mentions,
+	})
+}
+
+// ChannelHistory reads one channel through f and records p as its member.
+// Without f.Thread it shows roots only, each with its reply count.
 func (e *Engine) ChannelHistory(ctx context.Context, p messages.Principal, f messages.Filter) (out messages.Page, err error) {
 	if len(f.Channels) != 1 {
 		return out, messages.Refused(messages.ErrInvalid, "invalid input: name one channel")
 	}
 	err = e.read(ctx, p, messages.RoleRead, func(tx *store.Tx) error {
-		out, err = e.query(ctx, tx, p, f)
+		out, err = e.query(ctx, tx, p, f, f.Thread == 0)
 		return err
 	})
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	return out, e.touch(ctx, p, f.Channels)
 }
 
 // query is the one filtered read behind every reader. It reads the head
@@ -102,7 +119,7 @@ func (e *Engine) ChannelHistory(ctx context.Context, p messages.Principal, f mes
 // at most MaxResult bytes of bodies, oldest first; Truncated says more
 // matched. NextCursor is the newest message returned, else the head (or
 // f.Before when reading back).
-func (e *Engine) query(ctx context.Context, tx *store.Tx, p messages.Principal, f messages.Filter) (messages.Page, error) {
+func (e *Engine) query(ctx context.Context, tx *store.Tx, p messages.Principal, f messages.Filter, rootsOnly bool) (messages.Page, error) {
 	head, err := tx.Head(ctx, p.TenantID)
 	if err != nil {
 		return messages.Page{}, err
@@ -116,7 +133,7 @@ func (e *Engine) query(ctx context.Context, tx *store.Tx, p messages.Principal, 
 		limit = DefaultHistory
 	}
 	limit = min(limit, MaxHistory)
-	q := store.MessageQuery{ChannelIDs: ids, Sender: f.Sender, Thread: f.Thread, After: int64(f.After), Before: int64(f.Before), Limit: limit + 1}
+	q := store.MessageQuery{ChannelIDs: ids, Sender: f.Sender, Thread: f.Thread, RootsOnly: rootsOnly, After: int64(f.After), Before: int64(f.Before), Limit: limit + 1}
 	if f.MentionsOnly {
 		q.Mention = p.MemberID()
 	}
@@ -160,18 +177,18 @@ func (e *Engine) query(ctx context.Context, tx *store.Tx, p messages.Principal, 
 }
 
 // channelIDs resolves names to the ids of channels p may read; no names is
-// every channel of the tenant.
+// every channel of the tenant and every dm of p.
 func (e *Engine) channelIDs(ctx context.Context, tx *store.Tx, p messages.Principal, names []string) ([]messages.ChannelID, error) {
 	var out []messages.ChannelID
 	if len(names) == 0 {
-		cs, err := tx.Channels(ctx, p.TenantID, true)
+		cs, err := tx.Channels(ctx, p.TenantID, p.MemberID(), true)
 		for _, c := range cs {
 			out = append(out, c.ID)
 		}
 		return out, err
 	}
 	for _, n := range names {
-		c, err := tx.ChannelByName(ctx, p.TenantID, n)
+		c, err := e.channel(ctx, tx, p, n)
 		if err != nil {
 			return nil, err
 		}

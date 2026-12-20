@@ -254,3 +254,17 @@ type Page struct {
 	Truncated  bool      `json:"truncated"`
 	NextPollMS int       `json:"next_poll_ms,omitempty"`
 }
+
+// Thread is a root message and a page of its replies.
+type Thread struct {
+	Root Message `json:"root"`
+	Page
+}
+
+// Unread is what a member has not read in one channel: the messages after
+// its mark and how many of them mention it.
+type Unread struct {
+	Channel  string `json:"channel"`
+	Unread   int    `json:"unread"`
+	Mentions int    `json:"mentions"`
+}
