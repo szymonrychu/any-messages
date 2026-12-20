@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.1 - 2026-12-20
+
+### Fixed
+
+- Chart: the `migrate` init container gets the feed token env and mount, so it no longer exits 78 with the feed on.
+
 ## v0.4.0 - 2026-12-20
 
 ### Added
