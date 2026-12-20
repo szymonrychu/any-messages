@@ -74,6 +74,13 @@
           },
           "type": "object",
           "description": "Token clients (the azp claim) that run agents, as client id to the name shown, for example agent-proxy: agents. Only for these, a valid X-Any-Messages-Agent header names the agent; it never changes tenant, groups or role. Neither key nor value may be empty, and the name must match ^[\\p{L}\\p{N}._@+-]{1,64}$ (no spaces or brackets); no person can then use it as a name."
+        },
+        "service_clients": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Token clients (the azp claim) that are service identities, such as a service that creates rooms for agent sessions. A listed client is neither admin nor agent: it may create channels and manage only those it created. Entries must not be empty and must not also be agent_clients."
         }
       },
       "additionalProperties": false,

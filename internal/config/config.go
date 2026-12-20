@@ -69,9 +69,10 @@ type Log struct {
 
 // Auth configures OIDC and claim mapping.
 type Auth struct {
-	OIDC         OIDC              `koanf:"oidc" yaml:"oidc"`                   // OIDC identity provider.
-	Claims       Claims            `koanf:"claims" yaml:"claims"`               // Claim mapping.
-	AgentClients map[string]string `koanf:"agent_clients" yaml:"agent_clients"` // Token clients (the azp claim) that run agents, as client id to the name shown, for example agent-proxy: agents. Only for these, a valid X-Any-Messages-Agent header names the agent; it never changes tenant, groups or role. Neither key nor value may be empty, and the name must match ^[\p{L}\p{N}._@+-]{1,64}$ (no spaces or brackets); no person can then use it as a name.
+	OIDC           OIDC              `koanf:"oidc" yaml:"oidc"`                       // OIDC identity provider.
+	Claims         Claims            `koanf:"claims" yaml:"claims"`                   // Claim mapping.
+	AgentClients   map[string]string `koanf:"agent_clients" yaml:"agent_clients"`     // Token clients (the azp claim) that run agents, as client id to the name shown, for example agent-proxy: agents. Only for these, a valid X-Any-Messages-Agent header names the agent; it never changes tenant, groups or role. Neither key nor value may be empty, and the name must match ^[\p{L}\p{N}._@+-]{1,64}$ (no spaces or brackets); no person can then use it as a name.
+	ServiceClients []string          `koanf:"service_clients" yaml:"service_clients"` // Token clients (the azp claim) that are service identities, such as a service that creates rooms for agent sessions. A listed client is neither admin nor agent: it may create channels and manage only those it created. Entries must not be empty and must not also be agent_clients.
 }
 
 // OIDC identifies the identity provider.
