@@ -41,12 +41,21 @@ spec:
           args: [migrate, --config, /etc/any-messages/config.yaml]
           env:
             {{- include "any-messages.env" . | nindent 12 }}
+            {{- if include "any-messages.feedOn" . }}
+            - name: ANY_MESSAGES_TENANCY__FEED__TOKEN_FILE
+              value: /var/run/secrets/any-agents-projects/token
+            {{- end }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           volumeMounts:
             - name: config
               mountPath: /etc/any-messages
               readOnly: true
+            {{- if include "any-messages.feedOn" . }}
+            - name: feed-token
+              mountPath: /var/run/secrets/any-agents-projects
+              readOnly: true
+            {{- end }}
       {{- end }}
       containers:
         - name: any-messages
