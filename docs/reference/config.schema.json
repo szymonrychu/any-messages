@@ -415,8 +415,7 @@
         }
       },
       "additionalProperties": false,
-      "type": "object",
-      "description": "TenancyFeed is the any-agents projects feed a follower polls for console projects."
+      "type": "object"
     },
     "TenantConfig": {
       "properties": {

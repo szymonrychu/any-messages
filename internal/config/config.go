@@ -97,7 +97,6 @@ type Tenancy struct {
 	Agents        map[string]AgentTenants `koanf:"agents" yaml:"agents"`                 // Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant name, or to a list of {tenant, role} (role read or write): then the tenant is the project its session is bound to, which must be in the list, and role read gives the reader role, write the member role. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are.
 }
 
-// TenancyFeed is the any-agents projects feed a follower polls for console projects.
 type TenancyFeed struct {
 	URL       string        `koanf:"url" yaml:"url"`               // Full URL of the any-agents projects feed (GET, for example http://any-agents-projects.any-agents.svc:8088/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants.
 	TokenFile string        `koanf:"token_file" yaml:"token_file"` // Path of the projected ServiceAccount token (audience any-agents-projects), read on every call; required with url.
