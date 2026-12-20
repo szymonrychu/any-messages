@@ -314,3 +314,29 @@ func TestInstructionsStayShortWithFiftyChannels(t *testing.T) {
 		t.Fatalf("%d characters:\n%s", len(got), got)
 	}
 }
+
+func TestWaitOnAnEmptyTenantHandsOutTheZeroCursorAndResumesFromTheStart(t *testing.T) {
+	e := newEngine(t)
+	cs := connectTo(t, e, Fixed(as("m")))
+	call := func(args map[string]any) map[string]any {
+		res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "message_wait", Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return structured[map[string]any](t, res)
+	}
+	cursor, _ := call(map[string]any{"timeout_s": 1})["next_cursor"].(string)
+	if cursor == "" {
+		t.Fatal("an empty tenant handed out no cursor")
+	}
+	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.MessagePost(t.Context(), as("adm"), messages.Post{Channel: "build", Body: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	items, _ := call(map[string]any{"after": cursor, "timeout_s": 1})["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["body"] != "first" {
+		t.Fatalf("waiting from %q: %v", cursor, items)
+	}
+}

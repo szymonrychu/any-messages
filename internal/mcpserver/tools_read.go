@@ -19,7 +19,7 @@ type channelsOut struct {
 
 type channelHistoryIn struct {
 	Channel      string             `json:"channel" jsonschema:"the channel name"`
-	After        messages.Cursor    `json:"after,omitempty" jsonschema:"read forward from this cursor (a next_cursor of an earlier read)"`
+	After        string             `json:"after,omitempty" jsonschema:"read forward from this cursor (a next_cursor of an earlier read)"`
 	Before       messages.Cursor    `json:"before,omitempty" jsonschema:"read back from this cursor"`
 	Limit        int                `json:"limit,omitempty" jsonschema:"at most this many messages, default 50, max 200"`
 	Sender       string             `json:"sender,omitempty" jsonschema:"only messages of this sender id"`
@@ -28,9 +28,9 @@ type channelHistoryIn struct {
 }
 
 type messageWaitIn struct {
-	Channels []string        `json:"channels,omitempty" jsonschema:"the channels to wait on; none waits on every channel you may read"`
-	After    messages.Cursor `json:"after,omitempty" jsonschema:"wait for messages after this cursor; empty waits from now"`
-	TimeoutS int             `json:"timeout_s,omitempty" jsonschema:"seconds to wait, default 25, max 50"`
+	Channels []string `json:"channels,omitempty" jsonschema:"the channels to wait on; none waits on every channel you may read"`
+	After    string   `json:"after,omitempty" jsonschema:"wait for messages after this cursor; empty waits from now"`
+	TimeoutS int      `json:"timeout_s,omitempty" jsonschema:"seconds to wait, default 25, max 50"`
 }
 
 type channelIn struct {
@@ -44,7 +44,7 @@ type membersOut struct {
 type threadGetIn struct {
 	Channel   string             `json:"channel" jsonschema:"the channel name"`
 	MessageID messages.MessageID `json:"message_id" jsonschema:"the root message, m<n>"`
-	After     messages.Cursor    `json:"after,omitempty" jsonschema:"replies after this cursor"`
+	After     string             `json:"after,omitempty" jsonschema:"replies after this cursor"`
 	Limit     int                `json:"limit,omitempty" jsonschema:"at most this many replies, default 50, max 200"`
 }
 
@@ -65,13 +65,22 @@ func registerRead(s *mcp.Server, t tools) {
 		})
 	add(s, t, alwaysLoad(&mcp.Tool{Name: "channel_history", Description: "Read the messages of one channel, oldest first; replies show as reply counts unless you name a thread. Pass next_cursor as after to read on."}),
 		func(ctx context.Context, p messages.Principal, in channelHistoryIn) (page, error) {
-			out, err := t.svc.ChannelHistory(ctx, p, messages.Filter{Channels: []string{in.Channel}, After: in.After, Before: in.Before, Limit: in.Limit,
-				Sender: in.Sender, MentionsOnly: in.MentionsOnly, Thread: in.Thread})
+			f, err := after(in.After)
+			if err != nil {
+				return page{}, err
+			}
+			f.Channels, f.Before, f.Limit, f.Sender, f.MentionsOnly, f.Thread = []string{in.Channel}, in.Before, in.Limit, in.Sender, in.MentionsOnly, in.Thread
+			out, err := t.svc.ChannelHistory(ctx, p, f)
 			return page(out), err
 		})
 	add(s, t, alwaysLoad(&mcp.Tool{Name: "message_wait", Description: "Wait for new messages after a cursor and return them as soon as any arrive, or an empty page at the timeout; either way wait again from next_cursor."}),
 		func(ctx context.Context, p messages.Principal, in messageWaitIn) (page, error) {
-			out, err := t.svc.MessageWait(ctx, p, messages.Filter{Channels: in.Channels, After: in.After}, time.Duration(in.TimeoutS)*time.Second)
+			f, err := after(in.After)
+			if err != nil {
+				return page{}, err
+			}
+			f.Channels = in.Channels
+			out, err := t.svc.MessageWait(ctx, p, f, time.Duration(in.TimeoutS)*time.Second)
 			return page(out), err
 		})
 	add(s, t, &mcp.Tool{Name: "channel_members", Description: "List the members of a channel: the ids you can mention."},
@@ -81,7 +90,12 @@ func registerRead(s *mcp.Server, t tools) {
 		})
 	add(s, t, &mcp.Tool{Name: "thread_get", Description: "Read a root message and its replies, oldest first."},
 		func(ctx context.Context, p messages.Principal, in threadGetIn) (thread, error) {
-			out, err := t.svc.ThreadGet(ctx, p, in.Channel, in.MessageID, messages.Filter{After: in.After, Limit: in.Limit})
+			f, err := after(in.After)
+			if err != nil {
+				return thread{}, err
+			}
+			f.Limit = in.Limit
+			out, err := t.svc.ThreadGet(ctx, p, in.Channel, in.MessageID, f)
 			out.Items = nonNil(out.Items)
 			return thread(out), err
 		})
@@ -90,6 +104,13 @@ func registerRead(s *mcp.Server, t tools) {
 			us, err := t.svc.UnreadSummary(ctx, p, in.MentionsOnly)
 			return unreadOut{Items: nonNil(us)}, err
 		})
+}
+
+// after is the filter of an after argument: a cursor handed out, the zero
+// one included, reads forward from it; none reads the newest or waits from now.
+func after(s string) (messages.Filter, error) {
+	c, err := messages.ParseCursor(s)
+	return messages.Filter{After: c, AfterSet: s != ""}, err
 }
 
 // page and thread are results that can be large.

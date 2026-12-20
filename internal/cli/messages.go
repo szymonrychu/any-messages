@@ -33,7 +33,7 @@ func printPage(cmd *cobra.Command, page messages.Page) error {
 				return err
 			}
 		}
-		_, err := fmt.Fprintf(w, "next_cursor=%s truncated=%t\n", page.NextCursor, page.Truncated)
+		_, err := fmt.Fprintf(w, "next_cursor=%s truncated=%t\n", page.NextCursor.Explicit(), page.Truncated)
 		return err
 	})
 }

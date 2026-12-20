@@ -97,7 +97,7 @@ func newWatchCmd() *cobra.Command {
 					case final(err):
 						return err
 					}
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "watch: connection ended (%v), reconnecting from %q\n", err, f.After)
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "watch: connection ended (%v), reconnecting from %q\n", err, f.After.Explicit())
 					select {
 					case <-ctx.Done():
 						return nil

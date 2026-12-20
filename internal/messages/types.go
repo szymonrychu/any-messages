@@ -144,8 +144,9 @@ func (c Cursor) Explicit() string {
 	return base64.RawURLEncoding.EncodeToString([]byte("s" + strconv.FormatInt(int64(c), 10)))
 }
 
-// MarshalText writes the opaque form.
-func (c Cursor) MarshalText() ([]byte, error) { return []byte(c.String()), nil }
+// MarshalText writes the explicit opaque form, so a cursor handed out at the
+// start of the log still names a position.
+func (c Cursor) MarshalText() ([]byte, error) { return []byte(c.Explicit()), nil }
 
 // UnmarshalText reads the opaque form; "" is the start.
 func (c *Cursor) UnmarshalText(b []byte) error {
