@@ -95,6 +95,11 @@ func (c Config) Validate() error {
 			p.add("auth.agent_clients: client %q needs a name matching %s", id, PersonNameRe)
 		}
 	}
+	for _, id := range c.Auth.ServiceClients {
+		if _, agent := c.Auth.AgentClients[id]; id == "" || agent {
+			p.add("auth.service_clients: %q must be non-empty and not also an agent client", id)
+		}
+	}
 	if !tenantRe.MatchString(c.Tenancy.DefaultTenant) {
 		p.add("tenancy.default_tenant: %q must match %s", c.Tenancy.DefaultTenant, tenantRe)
 	}

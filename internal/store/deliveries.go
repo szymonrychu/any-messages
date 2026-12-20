@@ -62,7 +62,7 @@ func (tx *Tx) DueDeliveries(ctx context.Context, t messages.TenantID) ([]Due, er
 		var at nullTS
 		var archived nullTS
 		err := r.Scan(&d.Member, &d.Trigger, &d.PendingFrom, &at, &d.Channel.ID, &d.Channel.Name, &d.Channel.Topic, &d.Channel.State,
-			&d.Channel.Kind, &d.Channel.CreatedBy, ts{&d.Channel.CreatedAt}, &archived)
+			&d.Channel.Kind, &d.Channel.CreatedBy, ts{&d.Channel.CreatedAt}, &archived, &d.Channel.CreatorID, &d.Channel.MembersOnly)
 		if at.Valid {
 			d.LastSentAt = &at.T
 		}
@@ -70,7 +70,7 @@ func (tx *Tx) DueDeliveries(ctx context.Context, t messages.TenantID) ([]Due, er
 			d.Channel.ArchivedAt = &archived.T
 		}
 		return d, err
-	}, `SELECT d.member_id, b.trigger, d.pending_from_seq, d.last_sent_at, c.id, c.name, c.topic, c.state, c.kind, c.created_by, c.created_at, c.archived_at
+	}, `SELECT d.member_id, b.trigger, d.pending_from_seq, d.last_sent_at, c.id, c.name, c.topic, c.state, c.kind, c.created_by, c.created_at, c.archived_at, c.creator_id, c.members_only
 		FROM deliveries d
 		JOIN members b ON b.tenant_id = d.tenant_id AND b.channel_id = d.channel_id AND b.member_id = d.member_id AND b.removed_at IS NULL
 		JOIN channels c ON c.tenant_id = d.tenant_id AND c.id = d.channel_id

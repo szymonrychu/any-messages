@@ -517,3 +517,28 @@ func TestAgentBoundToAProjectTakesItsTenantAndRoleFromTheSessionScope(t *testing
 		t.Errorf("unknown session: err = %v, want forbidden", err)
 	}
 }
+
+func TestServiceClientIsMarkedServiceOnly(t *testing.T) {
+	iss := authtest.New(t)
+	ten := config.Tenancy{Tenants: []config.TenantConfig{{Name: "acme", Groups: []string{"eng"}}}}
+	v, err := auth.New(context.Background(), config.Auth{
+		OIDC:           config.OIDC{Issuer: iss.URL, Audience: authtest.Audience},
+		Claims:         config.Claims{Groups: "groups"},
+		AgentClients:   listed,
+		ServiceClients: []string{"any-agents-rooms"},
+	}, ten, same)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := withAgent(t, v, iss.Token(t, map[string]any{"azp": "any-agents-rooms", "groups": []string{"eng"}}), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Service || p.Admin || p.AgentClient || p.TenantID != "acme" {
+		t.Fatalf("principal %+v", p)
+	}
+	p, err = withAgent(t, v, iss.Token(t, map[string]any{"azp": "other", "groups": []string{"eng"}}), nil, "")
+	if err != nil || p.Service {
+		t.Fatalf("unlisted azp: %+v (%v)", p, err)
+	}
+}

@@ -96,7 +96,7 @@ func (e *Engine) post(ctx context.Context, tx *store.Tx, p messages.Principal, c
 		return messages.Message{}, err
 	}
 	m, err := tx.PostMessage(ctx, p.TenantID, c, messages.Message{
-		SenderKind: self.Kind, SenderID: self.ID, SenderName: self.Name, SenderAdmin: e.access(p.TenantID).Allows(p, messages.RoleAdmin),
+		SenderKind: self.Kind, SenderID: self.ID, SenderName: self.Name, SenderAdmin: e.isAdmin(p),
 		Body: in.Body, ReplyTo: in.ReplyTo, Mentions: mentions, Hop: hop,
 	})
 	if err != nil {
@@ -186,11 +186,11 @@ func (e *Engine) query(ctx context.Context, tx *store.Tx, p messages.Principal, 
 }
 
 // channelIDs resolves names to the ids of channels p may read; no names is
-// every channel of the tenant and every dm of p.
+// every channel of the tenant and every dm of p (everything for an admin).
 func (e *Engine) channelIDs(ctx context.Context, tx *store.Tx, p messages.Principal, names []string) ([]messages.ChannelID, error) {
 	var out []messages.ChannelID
 	if len(names) == 0 {
-		cs, err := tx.Channels(ctx, p.TenantID, p.MemberID(), true)
+		cs, err := tx.Channels(ctx, p.TenantID, p.MemberID(), e.isAdmin(p), true)
 		for _, c := range cs {
 			out = append(out, c.ID)
 		}

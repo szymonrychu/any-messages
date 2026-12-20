@@ -61,6 +61,7 @@ type Verifier struct {
 	audience string
 	claims   config.Claims
 	agents   map[string]string
+	services []string
 	tenancy  config.Tenancy
 	resolve  func(messages.Principal) messages.Principal
 	now      func() time.Time
@@ -108,7 +109,7 @@ func New(ctx context.Context, a config.Auth, t config.Tenancy, resolve func(mess
 		SupportedSigningAlgs: SigningAlgs,
 		SkipExpiryCheck:      true, // exp and nbf are checked with a symmetric ClockSkew
 	})
-	return &Verifier{v: v, issuer: a.OIDC.Issuer, audience: a.OIDC.Audience, claims: a.Claims, agents: maps.Clone(a.AgentClients), tenancy: t, resolve: resolve, now: o.now}, nil
+	return &Verifier{v: v, issuer: a.OIDC.Issuer, audience: a.OIDC.Audience, claims: a.Claims, agents: maps.Clone(a.AgentClients), services: slices.Clone(a.ServiceClients), tenancy: t, resolve: resolve, now: o.now}, nil
 }
 
 func unauthenticated(reason string) error { return &messages.Unauthenticated{Reason: reason} }
@@ -170,6 +171,7 @@ func (v *Verifier) Identify(r *http.Request) (messages.Principal, error) {
 	}
 	p := v.MapClaims(claims, tok.Subject)
 	v.applyAgent(r, claims, &p)
+	v.applyService(claims, &p)
 	return p, nil
 }
 
@@ -212,6 +214,13 @@ func (v *Verifier) applyAgent(r *http.Request, claims map[string]any, p *message
 	default:
 		slog.Debug("agent header ignored", "reason", "malformed", "values", len(hs))
 	}
+}
+
+// applyService sets Service on p when the verified azp is listed in
+// auth.service_clients. It touches nothing else.
+func (v *Verifier) applyService(claims map[string]any, p *messages.Principal) {
+	azp, _ := claims["azp"].(string)
+	p.Service = azp != "" && slices.Contains(v.services, azp)
 }
 
 // agentName reports whether n is, ignoring case, a name configured in

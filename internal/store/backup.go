@@ -75,8 +75,8 @@ func join(parts ...[]Column) []Column {
 // version table is not part of a backup.
 var BackupTables = []BackupTable{
 	{Name: "tenant_counters", OrderBy: "tenant_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "next_seq"))},
-	{Name: "channels", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id", "name", "topic", "state", "kind", "created_by"),
-		cols(Time, "created_at"), cols(NullTime, "archived_at"))},
+	{Name: "channels", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id", "name", "topic", "state", "kind", "created_by", "creator_id"),
+		cols(Time, "created_at"), cols(NullTime, "archived_at"), cols(Bool, "members_only"))},
 	{Name: "messages", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "channel_id", "seq"),
 		cols(Text, "sender_kind", "sender_id", "sender_name"), cols(Bool, "sender_admin"), cols(Text, "body"), cols(NullInt, "reply_to"),
 		cols(Text, "mentions"), cols(Int, "hop"), cols(Time, "created_at"))},

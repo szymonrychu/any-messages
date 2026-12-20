@@ -32,11 +32,14 @@ type Principal struct {
 	Agent string `json:"agent,omitempty"`
 	// AgentClient is true when the token's azp is a key of auth.agent_clients,
 	// also when the agent header is missing or bad (C9).
-	AgentClient bool     `json:"agent_client,omitempty"`
-	TenantID    TenantID `json:"tenant_id"`
-	Groups      []string `json:"groups"`
-	Admin       bool     `json:"admin"`
-	AllGroups   bool     `json:"-"` // set only by the local principal loader from "*"
+	AgentClient bool `json:"agent_client,omitempty"`
+	// Service is true when the token's azp is listed in auth.service_clients;
+	// it is never admin and never an agent.
+	Service   bool     `json:"service,omitempty"`
+	TenantID  TenantID `json:"tenant_id"`
+	Groups    []string `json:"groups"`
+	Admin     bool     `json:"admin"`
+	AllGroups bool     `json:"-"` // set only by the local principal loader from "*"
 	// Session is the kagent session of an agent principal, set only from an
 	// actor token; Name is then "<namespace>/<agent>".
 	Session  string `json:"session,omitempty"`
@@ -202,6 +205,10 @@ type Channel struct {
 	CreatedBy  string     `json:"created_by"`
 	CreatedAt  time.Time  `json:"created_at"`
 	ArchivedAt *time.Time `json:"archived_at"`
+	// CreatorID is the subject of the principal that created the channel.
+	CreatorID string `json:"creator_id"`
+	// MembersOnly hides the channel from everyone but its members and an admin.
+	MembersOnly bool `json:"members_only"`
 }
 
 // Message is one post. Cursor is the position of its post in the event log.

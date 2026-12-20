@@ -15,10 +15,53 @@ const tenantA messages.TenantID = "a"
 // Run runs every case against a fresh store from open.
 func Run(t *testing.T, open func(t *testing.T) *store.Store) {
 	cases := map[string]func(*testing.T, *store.Store){
-		"ConcurrentPostsAreNeverSkipped": concurrentPostsAreNeverSkipped,
+		"ConcurrentPostsAreNeverSkipped":         concurrentPostsAreNeverSkipped,
+		"MembersOnlyChannelsAreListedForMembers": membersOnlyChannelsAreListedForMembers,
 	}
 	for name, fn := range cases {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
+	}
+}
+
+// membersOnlyChannelsAreListedForMembers: a members-only channel keeps its
+// creator and flag, and lists only for a member, or for everyone when all is set.
+func membersOnlyChannelsAreListedForMembers(t *testing.T, s *store.Store) {
+	ctx := t.Context()
+	var got messages.Channel
+	if err := s.Tx(ctx, func(tx *store.Tx) error {
+		c, err := tx.InsertChannel(ctx, tenantA, messages.Channel{Name: "spawn-x-1", Kind: messages.KindChannel, CreatedBy: "svc", CreatorID: "svc-sub", MembersOnly: true})
+		if err != nil {
+			return err
+		}
+		if _, err = tx.InviteMember(ctx, tenantA, c.ID, messages.Member{ID: "session:in", Name: "in", Kind: messages.SenderAgent, Trigger: "all"}); err != nil {
+			return err
+		}
+		got, err = tx.ChannelByName(ctx, tenantA, "spawn-x-1")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got.CreatorID != "svc-sub" || !got.MembersOnly {
+		t.Fatalf("channel = %+v", got)
+	}
+	list := func(member string, all bool) int {
+		var cs []messages.Channel
+		if err := s.Read(ctx, func(tx *store.Tx) (err error) {
+			cs, err = tx.Channels(ctx, tenantA, member, all, false)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return len(cs)
+	}
+	if n := list("session:in", false); n != 1 {
+		t.Errorf("member sees %d channels, want 1", n)
+	}
+	if n := list("session:out", false); n != 0 {
+		t.Errorf("non-member sees %d channels, want 0", n)
+	}
+	if n := list("session:out", true); n != 1 {
+		t.Errorf("all sees %d channels, want 1", n)
 	}
 }
 
