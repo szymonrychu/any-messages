@@ -39,16 +39,22 @@ func (l *lockedBuffer) String() string {
 	return l.b.String()
 }
 
-// dropOnce aborts the connection of the first stream request right after
-// its first flush.
+// dropOnce aborts a stream connection right after a flush: its first one,
+// or with afterMessage the first one that carried a message event (the
+// first read may flush only the head cursor).
 type dropOnce struct {
 	http.ResponseWriter
-	drop bool
+	drop, afterMessage, sawMessage bool
+}
+
+func (d *dropOnce) Write(p []byte) (int, error) {
+	d.sawMessage = d.sawMessage || bytes.Contains(p, []byte("event: message"))
+	return d.ResponseWriter.Write(p)
 }
 
 func (d *dropOnce) Flush() {
 	d.ResponseWriter.(http.Flusher).Flush()
-	if d.drop {
+	if d.drop && (!d.afterMessage || d.sawMessage) {
 		panic(http.ErrAbortHandler)
 	}
 }
@@ -160,7 +166,7 @@ func TestWatchPrintsOnlyMatchingMessagesAndReconnectsFromItsLastCursor(t *testin
 		if r.URL.Path == "/api/v1/stream" {
 			mu.Lock()
 			since = append(since, r.URL.Query().Get("since"))
-			w = &dropOnce{ResponseWriter: w, drop: len(since) == 1}
+			w = &dropOnce{ResponseWriter: w, drop: len(since) == 1, afterMessage: true}
 			mu.Unlock()
 		}
 		h.ServeHTTP(w, r)
