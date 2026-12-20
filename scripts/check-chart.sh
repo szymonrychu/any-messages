@@ -32,6 +32,9 @@ grep -q 'name: migrate' <<<"$out" || { echo "postgres values rendered no migrate
 grep -q '^kind: NetworkPolicy$' <<<"$out" || { echo "networkPolicy values rendered no NetworkPolicy" >&2; exit 1; }
 grep -q -- '- worker' <<<"$out" || { echo "deliver values did not add the worker role" >&2; exit 1; }
 grep -q 'automountServiceAccountToken: false' <<<"$out" || { echo "pod spec must not automount a ServiceAccount token" >&2; exit 1; }
+init=$(helm template rel $chart -f $pg --set config.tenancy.feed.url=https://feed.example.com/projects | sed -n '/initContainers:/,/^      containers:/p')
+grep -q 'ANY_MESSAGES_TENANCY__FEED__TOKEN_FILE' <<<"$init" || { echo "migrate initContainer lacks the feed token env" >&2; exit 1; }
+grep -q 'mountPath: /var/run/secrets/any-agents-projects' <<<"$init" || { echo "migrate initContainer lacks the feed token mount" >&2; exit 1; }
 out=$(helm template rel $chart)
 ! grep -q -- '- worker' <<<"$out" || { echo "default values turned on the worker role" >&2; exit 1; }
 ! grep -q 'name: migrate' <<<"$out" || { echo "sqlite values rendered a migrate initContainer" >&2; exit 1; }
