@@ -22,10 +22,11 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_MESSAGE
 | `tenancy.tenants[].name` | YAML only | string |  | Tenant id: lowercase letters, digits, - and _, at most 64 characters; unique. |
 | `tenancy.tenants[].groups` | YAML only | list of string |  | Token groups admitted to the tenant; at least one, never *. |
 | `tenancy.tenants[].access.readers` | YAML only | list of string |  | Groups allowed to read messages. |
-| `tenancy.tenants[].access.writers` | YAML only | list of string |  | Groups allowed to post and change messages. |
+| `tenancy.tenants[].access.members` | YAML only | list of string |  | Groups allowed to post messages and to set their own read cursors and triggers. |
 | `tenancy.tenants[].access.admins` | YAML only | list of string |  | Groups with every role. |
+| `tenancy.agents.<name>` | `ANY_MESSAGES_TENANCY__AGENTS__<NAME>` | string |  | Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant. An unmapped agent gets default_tenant only when at most one tenant is declared, and is refused otherwise. |
 | `access.readers` | `ANY_MESSAGES_ACCESS__READERS` | list of string |  | Groups allowed to read messages. |
-| `access.writers` | `ANY_MESSAGES_ACCESS__WRITERS` | list of string |  | Groups allowed to post and change messages. |
+| `access.members` | `ANY_MESSAGES_ACCESS__MEMBERS` | list of string |  | Groups allowed to post messages and to set their own read cursors and triggers. |
 | `access.admins` | `ANY_MESSAGES_ACCESS__ADMINS` | list of string |  | Groups with every role. |
 | `local.principal.subject` | `ANY_MESSAGES_LOCAL__PRINCIPAL__SUBJECT` | string | `local` | Subject name. |
 | `local.principal.groups` | `ANY_MESSAGES_LOCAL__PRINCIPAL__GROUPS` | list of string | `*` | Group memberships; * (local only) matches every role group and is rejected everywhere else. |

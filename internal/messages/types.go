@@ -37,6 +37,30 @@ type Principal struct {
 	Groups      []string `json:"groups"`
 	Admin       bool     `json:"admin"`
 	AllGroups   bool     `json:"-"` // set only by the local principal loader from "*"
+	// Session is the kagent session of an agent principal, set only from an
+	// actor token; Name is then "<namespace>/<agent>".
+	Session string `json:"session,omitempty"`
+}
+
+// MemberID is how p is named as a channel member: "session:<id>" for a
+// kagent session, else "user:<subject>".
+func (p Principal) MemberID() string {
+	if p.Session != "" {
+		return "session:" + p.Session
+	}
+	return "user:" + p.Subject
+}
+
+// SenderKind is agent for a kagent session, helper for an agent client,
+// else person.
+func (p Principal) SenderKind() string {
+	switch {
+	case p.Session != "":
+		return SenderAgent
+	case p.AgentClient:
+		return SenderHelper
+	}
+	return SenderPerson
 }
 
 // Whoami is a caller's view of itself: the principal as the server resolved it
@@ -147,6 +171,12 @@ const (
 	StateArchived = "archived"
 )
 
+// Member triggers: which posts are delivered to a member.
+const (
+	TriggerAll     = "all"
+	TriggerMention = "mention"
+)
+
 // Sender kinds.
 const (
 	SenderPerson = "person"
@@ -182,4 +212,21 @@ type Message struct {
 	Hop         int       `json:"hop"`
 	ReplyCount  int       `json:"reply_count"`
 	CreatedAt   time.Time `json:"created_at"`
+}
+
+// Member is one member of a channel.
+type Member struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Trigger string `json:"trigger"`
+}
+
+// Post is the input of a post. The sender comes from the principal, never
+// from here.
+type Post struct {
+	Channel  string    `json:"channel"`
+	Body     string    `json:"body"`
+	ReplyTo  MessageID `json:"reply_to,omitempty"`
+	Mentions []string  `json:"mentions,omitempty"`
 }

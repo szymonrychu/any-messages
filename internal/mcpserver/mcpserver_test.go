@@ -48,7 +48,7 @@ func withProbe(t *testing.T, f func(p messages.Principal, in probeIn) (probeOut,
 func writerSvc() *messagestest.Fake {
 	return &messagestest.Fake{
 		RolesFunc: func(context.Context, messages.Principal) ([]messages.Role, error) {
-			return []messages.Role{messages.RoleRead, messages.RoleWrite}, nil
+			return []messages.Role{messages.RoleRead, messages.RoleMember}, nil
 		},
 	}
 }

@@ -101,7 +101,7 @@ func (tx *Tx) PostMessage(ctx context.Context, t messages.TenantID, c messages.C
 		t, c.ID, seq, m.SenderKind, m.SenderID, m.SenderName, m.SenderAdmin, m.Body, reply, string(mentions), m.Hop).Scan(&id); err != nil {
 		return m, err
 	}
-	if err := tx.insertEvent(ctx, t, Event{Seq: seq, Kind: EventMessagePosted, ChannelID: c.ID, ChannelName: c.Name, MessageID: id, Actor: m.SenderName}); err != nil {
+	if err := tx.InsertEvent(ctx, t, Event{Seq: seq, Kind: EventMessagePosted, ChannelID: c.ID, ChannelName: c.Name, MessageID: id, Actor: m.SenderName}); err != nil {
 		return m, err
 	}
 	return tx.Message(ctx, t, id)

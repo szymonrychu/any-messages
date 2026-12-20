@@ -25,10 +25,10 @@ tenancy:
       groups: [platform-team, messages-admins]
       access:
         readers: [platform-team]
-        writers: [platform-team]
+        members: [platform-team]
         admins: [messages-admins]
     - name: data
       groups: [data-team]
       access:
         readers: [data-team]
-        writers: [data-team]
+        members: [data-team]

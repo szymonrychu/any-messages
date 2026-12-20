@@ -27,7 +27,7 @@ func TestAdminRoundTripOfTheEmptySchema(t *testing.T) {
 
 func TestAdminRefusesNonAdminWithoutTouchingTheDatabase(t *testing.T) {
 	dir := t.TempDir()
-	s := newSession(t, "database: {url: 'file:"+filepath.Join(dir, "x.db")+"'}\nlocal: {principal: {subject: dev, groups: [dev]}}\naccess: {writers: [dev], admins: [ops]}\n")
+	s := newSession(t, "database: {url: 'file:"+filepath.Join(dir, "x.db")+"'}\nlocal: {principal: {subject: dev, groups: [dev]}}\naccess: {members: [dev], admins: [ops]}\n")
 	out := filepath.Join(dir, "b.tar.gz")
 	if _, err := s.run("admin", "export", "--out", out); !errors.Is(err, messages.ErrForbidden) {
 		t.Fatalf("err %v", err)

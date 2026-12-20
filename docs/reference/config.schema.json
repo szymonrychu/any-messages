@@ -12,12 +12,12 @@
           "type": "array",
           "description": "Groups allowed to read messages."
         },
-        "writers": {
+        "members": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Groups allowed to post and change messages."
+          "description": "Groups allowed to post messages and to set their own read cursors and triggers."
         },
         "admins": {
           "items": {
@@ -245,6 +245,13 @@
           },
           "type": "array",
           "description": "Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one."
+        },
+        "agents": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Tenant of each kagent agent, as \u003cnamespace\u003e/\u003cagent\u003e to a declared tenant. An unmapped agent gets default_tenant only when at most one tenant is declared, and is refused otherwise."
         }
       },
       "additionalProperties": false,

@@ -88,7 +88,7 @@ func TestRequireAdminRefusesALocalTenantBlockWithoutAdmins(t *testing.T) {
 	cfg := config.Default()
 	cfg.Local.Principal = config.Principal{Subject: "ops", Groups: []string{"ops"}}
 	cfg.Access = config.Access{Admins: []string{"ops"}}
-	cfg.Tenancy.Tenants = []config.TenantConfig{{Name: "a", Groups: []string{"g"}, Access: config.Access{Readers: []string{"ops"}, Writers: []string{"ops"}}}}
+	cfg.Tenancy.Tenants = []config.TenantConfig{{Name: "a", Groups: []string{"g"}, Access: config.Access{Readers: []string{"ops"}, Members: []string{"ops"}}}}
 	_, err := engine.RequireAdmin(&cfg, "a")
 	wantErr(t, err, messages.ErrForbidden)
 }

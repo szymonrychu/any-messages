@@ -3,6 +3,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/szymonrychu/any-messages/internal/config"
@@ -82,7 +83,7 @@ func (e *Engine) access(t messages.TenantID) messages.Access {
 }
 
 func accessOf(a config.Access) messages.Access {
-	return messages.Access{Readers: a.Readers, Writers: a.Writers, Admins: a.Admins}
+	return messages.Access{Readers: a.Readers, Members: a.Members, Admins: a.Admins}
 }
 
 // Roles implements messages.Service; it needs no role so a caller can see why it
@@ -96,4 +97,32 @@ func (e *Engine) Roles(_ context.Context, p messages.Principal) ([]messages.Role
 		}
 	}
 	return out, nil
+}
+
+// allow refuses p unless it holds role r in its tenant.
+func (e *Engine) allow(p messages.Principal, r messages.Role) error {
+	if p.TenantID == "" {
+		return fmt.Errorf("%w: no tenant", messages.ErrForbidden)
+	}
+	if e.access(p.TenantID).Allows(p, r) {
+		return nil
+	}
+	return messages.Refused(messages.ErrForbidden, fmt.Sprintf("forbidden: %s needs the %s role in tenant %s", p.By(), r, p.TenantID))
+}
+
+// read checks role r, then runs fn in a read transaction.
+func (e *Engine) read(ctx context.Context, p messages.Principal, r messages.Role, fn func(*store.Tx) error) error {
+	if err := e.allow(p, r); err != nil {
+		return err
+	}
+	return e.st.Read(ctx, fn)
+}
+
+// write checks role r before anything else, so a caller below it never learns
+// whether its input is valid, then runs fn in a write transaction.
+func (e *Engine) write(ctx context.Context, p messages.Principal, r messages.Role, fn func(*store.Tx) error) error {
+	if err := e.allow(p, r); err != nil {
+		return err
+	}
+	return e.st.Tx(ctx, fn)
 }

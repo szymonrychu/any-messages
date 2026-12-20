@@ -20,7 +20,7 @@ func TestValidateRejects(t *testing.T) {
 		{"tenant without groups", "tenancy: {tenants: [{name: a}]}", "tenancy.tenants[0].groups"},
 		{"tenant wildcard group", "tenancy: {tenants: [{name: a, groups: ['*']}]}", "tenancy.tenants[0].groups"},
 		{"bad default tenant", "tenancy: {default_tenant: 'A b'}", "tenancy.default_tenant"},
-		{"wildcard in access", "access: {writers: ['*']}", "access.writers"},
+		{"wildcard in access", "access: {members: ['*']}", "access.members"},
 		{"wildcard in tenant access", "tenancy: {tenants: [{name: a, groups: [g], access: {admins: ['*']}}]}", "tenancy.tenants[0].access.admins"},
 		{"http issuer", "auth: {oidc: {issuer: 'http://idp.example.com'}}", "auth.oidc.issuer"},
 		{"bad remote url", "remote: {url: 'ftp://x'}", "remote.url"},
@@ -46,7 +46,7 @@ auth: {oidc: {issuer: "http://localhost:9000"}}
 local: {principal: {subject: me, groups: ["*"]}}
 tenancy:
   tenants:
-    - {name: a, groups: [g], access: {writers: [lead]}}
+    - {name: a, groups: [g], access: {members: [lead]}}
 `)
 	if _, _, err := config.Load(config.Options{Path: path}); err != nil {
 		t.Fatalf("valid config rejected: %v", err)

@@ -114,7 +114,7 @@ func (a Access) validate(p *problems, path string) {
 	for _, r := range []struct {
 		name   string
 		groups []string
-	}{{"readers", a.Readers}, {"writers", a.Writers}, {"admins", a.Admins}} {
+	}{{"readers", a.Readers}, {"members", a.Members}, {"admins", a.Admins}} {
 		if slices.Contains(r.groups, wildcardGroup) {
 			p.add("%s.%s: group %q is reserved for local.principal.groups", path, r.name, wildcardGroup)
 		}

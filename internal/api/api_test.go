@@ -60,7 +60,7 @@ func do(t *testing.T, method, url, body string) (int, string, http.Header) {
 }
 
 func TestWhoamiReturnsThePrincipalAndItsRoles(t *testing.T) {
-	f := &fake{roles: []messages.Role{messages.RoleRead, messages.RoleWrite}}
+	f := &fake{roles: []messages.Role{messages.RoleRead, messages.RoleMember}}
 	code, body, _ := do(t, "GET", newServer(t, f, nil).URL+"/api/v1/whoami", "")
 	var got messages.Whoami
 	if err := json.Unmarshal([]byte(body), &got); err != nil {

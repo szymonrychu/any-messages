@@ -95,7 +95,7 @@ func mayEdit(ctx context.Context, svc messages.Service, p messages.Principal, lo
 		logErr(ctx, log, "roles unreadable", err)
 		return true
 	}
-	return slices.Contains(roles, messages.RoleWrite) || slices.Contains(roles, messages.RoleAdmin)
+	return slices.Contains(roles, messages.RoleMember) || slices.Contains(roles, messages.RoleAdmin)
 }
 
 // onlyGetting leaves the editing tools out of tools/list. A call by name still

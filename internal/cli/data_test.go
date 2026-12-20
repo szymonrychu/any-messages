@@ -62,7 +62,7 @@ func (s *session) mustRun(args ...string) string {
 func TestWhoamiPrintsPrincipalAndRoles(t *testing.T) {
 	s := newSession(t, "")
 	out := s.mustRun("whoami")
-	if out != "local\ttenant=default\tgroups=[*]\tadmin=true\troles=[reader writer admin]\n" {
+	if out != "local\ttenant=default\tgroups=[*]\tadmin=true\troles=[reader member admin]\n" {
 		t.Fatalf("whoami %q", out)
 	}
 	var who messages.Whoami
@@ -75,8 +75,8 @@ func TestWhoamiPrintsPrincipalAndRoles(t *testing.T) {
 }
 
 func TestWhoamiShowsOnlyTheRolesTheGroupsGrant(t *testing.T) {
-	s := newSession(t, "local: {principal: {subject: dev, groups: [w]}}\naccess: {readers: [r], writers: [w]}\n")
-	if out := s.mustRun("whoami"); out != "dev\ttenant=default\tgroups=[w]\tadmin=false\troles=[reader writer]\n" {
+	s := newSession(t, "local: {principal: {subject: dev, groups: [w]}}\naccess: {readers: [r], members: [w]}\n")
+	if out := s.mustRun("whoami"); out != "dev\ttenant=default\tgroups=[w]\tadmin=false\troles=[reader member]\n" {
 		t.Fatalf("whoami %q", out)
 	}
 	s = newSession(t, "local: {principal: {subject: nobody, groups: [x]}}\naccess: {readers: [r]}\n")

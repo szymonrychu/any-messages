@@ -44,10 +44,11 @@ func (tx *Tx) AppendEvent(ctx context.Context, t messages.TenantID, e Event) (in
 		return 0, err
 	}
 	e.Seq = seq
-	return seq, tx.insertEvent(ctx, t, e)
+	return seq, tx.InsertEvent(ctx, t, e)
 }
 
-func (tx *Tx) insertEvent(ctx context.Context, t messages.TenantID, e Event) error {
+// InsertEvent appends e under e.Seq, a seq the caller took with NextSeq.
+func (tx *Tx) InsertEvent(ctx context.Context, t messages.TenantID, e Event) error {
 	msg := sql.NullInt64{Int64: int64(e.MessageID), Valid: e.MessageID != 0}
 	_, err := tx.exec(ctx, `INSERT INTO events (tenant_id, seq, kind, channel_id, channel_name, message_id, actor)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`, t, e.Seq, e.Kind, e.ChannelID, e.ChannelName, msg, e.Actor)

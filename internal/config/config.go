@@ -60,8 +60,9 @@ type Claims struct {
 
 // Tenancy configures tenant derivation.
 type Tenancy struct {
-	DefaultTenant string         `koanf:"default_tenant" yaml:"default_tenant"` // Tenant used when no tenants are declared.
-	Tenants       []TenantConfig `koanf:"tenants" yaml:"tenants"`               // Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one.
+	DefaultTenant string            `koanf:"default_tenant" yaml:"default_tenant"` // Tenant used when no tenants are declared.
+	Tenants       []TenantConfig    `koanf:"tenants" yaml:"tenants"`               // Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one.
+	Agents        map[string]string `koanf:"agents" yaml:"agents"`                 // Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant. An unmapped agent gets default_tenant only when at most one tenant is declared, and is refused otherwise.
 }
 
 // TenantConfig declares one tenant and the groups admitted to it.
@@ -74,13 +75,13 @@ type TenantConfig struct {
 // Access names the groups holding each role. Admins hold every role.
 type Access struct {
 	Readers []string `koanf:"readers" yaml:"readers"` // Groups allowed to read messages.
-	Writers []string `koanf:"writers" yaml:"writers"` // Groups allowed to post and change messages.
+	Members []string `koanf:"members" yaml:"members"` // Groups allowed to post messages and to set their own read cursors and triggers.
 	Admins  []string `koanf:"admins" yaml:"admins"`   // Groups with every role.
 }
 
 // IsZero reports whether no group is set in any role.
 func (a Access) IsZero() bool {
-	return len(a.Readers)+len(a.Writers)+len(a.Admins) == 0
+	return len(a.Readers)+len(a.Members)+len(a.Admins) == 0
 }
 
 // Local is the identity used by local, unauthenticated commands.

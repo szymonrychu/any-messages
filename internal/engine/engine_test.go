@@ -18,7 +18,7 @@ func newEngine(t testing.TB, edit ...func(*config.Config)) *engine.Engine {
 	t.Helper()
 	cfg := config.Default()
 	cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "messages.db")}
-	cfg.Access = config.Access{Readers: []string{"r"}, Writers: []string{"w"}, Admins: []string{"adm"}}
+	cfg.Access = config.Access{Readers: []string{"r"}, Members: []string{"m"}, Admins: []string{"adm"}}
 	for _, f := range edit {
 		f(&cfg)
 	}
@@ -43,9 +43,9 @@ func TestRolesPerPrincipal(t *testing.T) {
 	}{
 		{"stranger", who(tenantA, "x"), nil},
 		{"reader", who(tenantA, "r"), []messages.Role{messages.RoleRead}},
-		{"writer", who(tenantA, "w"), []messages.Role{messages.RoleRead, messages.RoleWrite}},
-		{"admin", who(tenantA, "adm"), []messages.Role{messages.RoleRead, messages.RoleWrite, messages.RoleAdmin}},
-		{"all groups", messages.Principal{Subject: "local", TenantID: tenantA, AllGroups: true}, []messages.Role{messages.RoleRead, messages.RoleWrite, messages.RoleAdmin}},
+		{"member", who(tenantA, "m"), []messages.Role{messages.RoleRead, messages.RoleMember}},
+		{"admin", who(tenantA, "adm"), []messages.Role{messages.RoleRead, messages.RoleMember, messages.RoleAdmin}},
+		{"all groups", messages.Principal{Subject: "local", TenantID: tenantA, AllGroups: true}, []messages.Role{messages.RoleRead, messages.RoleMember, messages.RoleAdmin}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -60,7 +60,7 @@ func TestRolesPerPrincipal(t *testing.T) {
 func TestTenantAccessBlockReplacesTheTopLevelOne(t *testing.T) {
 	e := newEngine(t, func(c *config.Config) {
 		c.Tenancy.Tenants = []config.TenantConfig{
-			{Name: "a", Groups: []string{"ga"}, Access: config.Access{Writers: []string{"a-writers"}}},
+			{Name: "a", Groups: []string{"ga"}, Access: config.Access{Members: []string{"a-members"}}},
 			{Name: "b", Groups: []string{"gb"}},
 		}
 	})
@@ -71,13 +71,13 @@ func TestTenantAccessBlockReplacesTheTopLevelOne(t *testing.T) {
 		}
 		return r
 	}
-	if got := roles(who("a", "a-writers")); !slices.Equal(got, []messages.Role{messages.RoleRead, messages.RoleWrite}) {
+	if got := roles(who("a", "a-members")); !slices.Equal(got, []messages.Role{messages.RoleRead, messages.RoleMember}) {
 		t.Errorf("tenant a's own block: %v", got)
 	}
-	if got := roles(who("a", "w")); len(got) != 0 {
-		t.Errorf("the top-level writers must not apply in tenant a: %v", got)
+	if got := roles(who("a", "m")); len(got) != 0 {
+		t.Errorf("the top-level members must not apply in tenant a: %v", got)
 	}
-	if got := roles(who("b", "w")); !slices.Equal(got, []messages.Role{messages.RoleRead, messages.RoleWrite}) {
+	if got := roles(who("b", "m")); !slices.Equal(got, []messages.Role{messages.RoleRead, messages.RoleMember}) {
 		t.Errorf("tenant b falls back to the top-level block: %v", got)
 	}
 }
@@ -110,7 +110,7 @@ func TestResolveSetsAdminFromTheAdminGroup(t *testing.T) {
 	if !e.Resolve(who(tenantA, "adm")).Admin {
 		t.Error("admin group not resolved to Admin")
 	}
-	if e.Resolve(who(tenantA, "w")).Admin {
+	if e.Resolve(who(tenantA, "m")).Admin {
 		t.Error("writer resolved to Admin")
 	}
 }

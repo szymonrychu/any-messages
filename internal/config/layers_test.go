@@ -118,13 +118,13 @@ tenancy:
 tenancy:
   tenants:
     - {name: a, enabled: false}
-    - {name: b, access: {writers: [w1]}}
+    - {name: b, access: {members: [w1]}}
     - {name: c, groups: [gc]}
 `)
 	cfg := loadOK(t, config.Options{Dir: filepath.Join(root, "work")})
 	var got []string
 	for _, tn := range cfg.Tenancy.Tenants {
-		got = append(got, tn.Name+":"+strings.Join(tn.Groups, "+")+":"+strings.Join(tn.Access.Readers, "+")+":"+strings.Join(tn.Access.Writers, "+"))
+		got = append(got, tn.Name+":"+strings.Join(tn.Groups, "+")+":"+strings.Join(tn.Access.Readers, "+")+":"+strings.Join(tn.Access.Members, "+"))
 	}
 	if want := "b:gb:r1:w1 c:gc::"; strings.Join(got, " ") != want {
 		t.Errorf("tenants = %q, want %q", strings.Join(got, " "), want)

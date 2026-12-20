@@ -49,7 +49,7 @@ func serve(t *testing.T, f *fake, auth api.Authenticator) *client.Service {
 }
 
 func TestWhoamiAndRolesAnswerWithTheRemotesView(t *testing.T) {
-	f := &fake{roles: []messages.Role{messages.RoleRead, messages.RoleWrite}}
+	f := &fake{roles: []messages.Role{messages.RoleRead, messages.RoleMember}}
 	c := serve(t, f, nil)
 	w, err := c.Whoami(t.Context())
 	if err != nil || w.Subject != "remote-me" || !slices.Equal(w.Roles, f.roles) {
