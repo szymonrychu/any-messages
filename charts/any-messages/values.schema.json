@@ -85,6 +85,14 @@
         "expirationSeconds": {"type": "integer", "minimum": 600}
       }
     },
+    "feed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "audience": {"type": "string", "minLength": 1},
+        "expirationSeconds": {"type": "integer", "minimum": 600}
+      }
+    },
     "networkPolicy": {
       "type": "object",
       "additionalProperties": false,
