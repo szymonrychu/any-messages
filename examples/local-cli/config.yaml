@@ -1,0 +1,4 @@
+# Local CLI on one SQLite file, no server and no auth.
+database:
+  driver: sqlite
+  url: file:./messages.db

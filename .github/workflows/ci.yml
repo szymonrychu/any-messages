@@ -1,0 +1,181 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run lint
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run test
+      - name: Race detector
+        if: runner.os == 'Linux'
+        run: mise run test:race
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: anymessages
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ANY_MESSAGES_TEST_POSTGRES_URL: postgres://postgres@localhost:5432/anymessages?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Migrations and store on Postgres
+        run: mise run test:postgres
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [linux, darwin, windows]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Cross-compile
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: go build -trimpath -o "dist/any-messages-${{ matrix.goos }}-${{ matrix.goarch }}" ./cmd/any-messages
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run docs:gen
+      - name: Fail on stale references
+        run: test -z "$(git status --porcelain -- docs/reference)"
+      - name: Every example config validates
+        run: mise run check:examples
+
+  quickstarts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Every sh ci block of the quickstarts, and relative links
+        run: mise run docs:quickstart
+
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run licenses
+
+  release-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: mise run release:snapshot
+        env:
+          TAG_LATEST: "true"
+          TAG_MINOR: "true"
+      - name: Zips, checksums and notices
+        run: |
+          cd dist
+          for p in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64 windows_amd64 windows_arm64; do
+            z=$(ls any-messages_*_"$p".zip)
+            test -s "$z.sbom.json" || { echo "$z.sbom.json missing or empty" >&2; exit 1; }
+          done
+          cd ..
+          mise run check:zips
+      - name: Both platforms were built
+        run: |
+          for arch in amd64 arm64; do
+            n=0
+            for ref in $(docker image ls --format '{{.Repository}}:{{.Tag}}' ghcr.io/szymonrychu/any-messages); do
+              [ "$(docker image inspect --format '{{.Architecture}}' "$ref")" = "$arch" ] && n=$((n+1))
+            done
+            [ "$n" -gt 0 ] || { echo "no $arch image" >&2; exit 1; }
+          done
+      - name: Container smoke test
+        run: |
+          version=$(jq -r .version dist/metadata.json)
+          mise run smoke:image "ghcr.io/szymonrychu/any-messages:${version}-amd64"
+      # The plain Docker block of the service quickstart, verbatim, with the
+      # snapshot image standing in for the published latest tag.
+      - name: Service quickstart with plain Docker
+        env:
+          QUICKSTART_TAG: image
+        run: |
+          version=$(jq -r .version dist/metadata.json)
+          docker tag "ghcr.io/szymonrychu/any-messages:${version}-amd64" ghcr.io/szymonrychu/any-messages:latest
+          go build -o "$RUNNER_TEMP/any-messages" ./cmd/any-messages
+          trap '[ $? = 0 ] || docker logs any-messages 2>&1 | tail -n 40; docker stop any-messages >/dev/null 2>&1 || true' EXIT
+          scripts/docs-quickstart.sh "$RUNNER_TEMP/any-messages" docs/quickstart/service.md
+      # The release config relies on goreleaser dropping empty tags entries: no
+      # floating tags must still succeed and must not render them.
+      - name: Snapshot without floating tags
+        env:
+          TAG_LATEST: "false"
+          TAG_MINOR: "false"
+        run: |
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | grep '/any-messages:' | xargs -r docker image rm -f
+          goreleaser release --snapshot --clean --skip=publish
+          version=$(jq -r .version dist/metadata.json)
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | scripts/assert-snapshot-images.sh "$version"
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run check:chart
+
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: mise run check:hygiene
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - run: gitleaks git --redact --no-banner

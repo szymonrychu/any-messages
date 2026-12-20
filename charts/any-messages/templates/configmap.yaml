@@ -1,0 +1,18 @@
+{{- $cfg := deepCopy .Values.config -}}
+{{- if or .Values.deliver.enabled (dig "rag" "url" "" $cfg) -}}
+{{- $server := get $cfg "server" | default dict -}}
+{{- $roles := get $server "roles" | default (list "api" "mcp") -}}
+{{- if not (has "worker" $roles) -}}
+{{- $_ := set $server "roles" (append $roles "worker") -}}
+{{- end -}}
+{{- $_ := set $cfg "server" $server -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "any-messages.fullname" . }}
+  labels:
+    {{- include "any-messages.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- toYaml $cfg | nindent 4 }}

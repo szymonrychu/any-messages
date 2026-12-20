@@ -1,0 +1,369 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/szymonrychu/any-messages/internal/config/config",
+  "$ref": "#/$defs/Config",
+  "$defs": {
+    "Access": {
+      "properties": {
+        "readers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Groups allowed to read messages."
+        },
+        "members": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Groups allowed to post messages and to set their own read cursors and triggers."
+        },
+        "admins": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Groups with every role."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Access names the groups holding each role."
+    },
+    "Auth": {
+      "properties": {
+        "oidc": {
+          "$ref": "#/$defs/OIDC",
+          "description": "OIDC identity provider."
+        },
+        "claims": {
+          "$ref": "#/$defs/Claims",
+          "description": "Claim mapping."
+        },
+        "agent_clients": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Token clients (the azp claim) that run agents, as client id to the name shown, for example agent-proxy: agents. Only for these, a valid X-Any-Messages-Agent header names the agent; it never changes tenant, groups or role. Neither key nor value may be empty, and the name must match ^[\\p{L}\\p{N}._@+-]{1,64}$ (no spaces or brackets); no person can then use it as a name."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Auth configures OIDC and claim mapping."
+    },
+    "Claims": {
+      "properties": {
+        "groups": {
+          "type": "string",
+          "description": "Token claim that carries the group names: a top-level claim name, else a dotted path such as realm_access.roles."
+        },
+        "groups_prefix": {
+          "type": "string",
+          "description": "Prefix stripped from group names that carry it, before groups_map applies."
+        },
+        "groups_map": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Renames token groups to the group names used in access blocks; a target may not be empty or \"*\"."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Claims names the token claim that carries groups and how they are renamed."
+    },
+    "Config": {
+      "properties": {
+        "data_dir": {
+          "type": "string",
+          "description": "Directory for the default sqlite database and per-tenant database files."
+        },
+        "database": {
+          "$ref": "#/$defs/Database",
+          "description": "Store selection."
+        },
+        "log": {
+          "$ref": "#/$defs/Log",
+          "description": "Logging."
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth",
+          "description": "Authentication."
+        },
+        "tenancy": {
+          "$ref": "#/$defs/Tenancy",
+          "description": "Tenant derivation."
+        },
+        "access": {
+          "$ref": "#/$defs/Access",
+          "description": "Role groups; a tenant's own access block overrides it when non-empty."
+        },
+        "local": {
+          "$ref": "#/$defs/Local",
+          "description": "Local command identity."
+        },
+        "remote": {
+          "$ref": "#/$defs/Remote",
+          "description": "Remote instance."
+        },
+        "server": {
+          "$ref": "#/$defs/Server",
+          "description": "HTTP server."
+        },
+        "kagent": {
+          "$ref": "#/$defs/Kagent",
+          "description": "kagent controller, which resolves the tokens of kagent sessions."
+        },
+        "deliver": {
+          "$ref": "#/$defs/Deliver",
+          "description": "Delivery of new messages into kagent sessions through any-agents (worker role)."
+        },
+        "rag": {
+          "$ref": "#/$defs/RAG",
+          "description": "any-rag mirror of archived channels (worker role)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Config is the single source of truth for every setting."
+    },
+    "Database": {
+      "properties": {
+        "driver": {
+          "type": "string",
+          "description": "Store backend: sqlite or postgres."
+        },
+        "url": {
+          "type": "string",
+          "description": "Database URL; a sqlite file: URL or a postgres:// URL."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Database selects the store: sqlite or postgres."
+    },
+    "Deliver": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Base URL of the any-agents deliver listener: https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty disables delivery."
+        },
+        "token_file": {
+          "type": "string",
+          "description": "Path of the projected ServiceAccount token (audience any-agents-deliver), read on every call; required with url."
+        },
+        "hourly_budget": {
+          "type": "integer",
+          "description": "Deliveries per session per hour across channels; at least 1."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Deliver is the any-agents deliver operation the worker sends messages through, as POST \u003curl\u003e/sessions/\u003cid\u003e/messages."
+    },
+    "Kagent": {
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "Controller address, http(s)://host:port (gRPC; http is h2c). Required with server.agents_listen."
+        },
+        "ca": {
+          "type": "string",
+          "description": "Path of a PEM bundle trusted instead of the system roots for an https address."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Kagent is the controller whose AgentIdentityService resolves the actorJwt of a kagent session on the agents listener."
+    },
+    "Local": {
+      "properties": {
+        "principal": {
+          "$ref": "#/$defs/Principal",
+          "description": "Identity of local, unauthenticated commands."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Local is the identity used by local, unauthenticated commands."
+    },
+    "Log": {
+      "properties": {
+        "level": {
+          "type": "string",
+          "description": "Log level: debug, info, warn or error."
+        },
+        "format": {
+          "type": "string",
+          "description": "Log format: text or json."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Log configures the stderr logger."
+    },
+    "OIDC": {
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "description": "OIDC issuer URL (https, or http on a loopback host); empty disables token authentication."
+        },
+        "audience": {
+          "type": "string",
+          "description": "Expected token audience."
+        },
+        "client_id": {
+          "type": "string",
+          "description": "Client ID used by login."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "OIDC identifies the identity provider."
+    },
+    "Principal": {
+      "properties": {
+        "subject": {
+          "type": "string",
+          "description": "Subject name."
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Group memberships; * (local only) matches every role group and is rejected everywhere else."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Principal is a subject with group memberships."
+    },
+    "RAG": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Base URL of the any-rag instance; empty disables the mirror."
+        },
+        "token": {
+          "type": "string",
+          "description": "Bearer token sent to any-rag; normally set through ANY_MESSAGES_RAG__TOKEN. Refused with an http rag.url other than loopback."
+        },
+        "token_url": {
+          "type": "string",
+          "description": "OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token."
+        },
+        "client_id": {
+          "type": "string",
+          "description": "OAuth client id for the client credentials grant."
+        },
+        "client_secret": {
+          "type": "string",
+          "description": "OAuth client secret; normally set through ANY_MESSAGES_RAG__CLIENT_SECRET. Exclusive with token; refused with an http rag.url or token_url other than loopback."
+        },
+        "collection": {
+          "type": "string",
+          "description": "any-rag collection the archived conversations are uploaded to."
+        },
+        "interval": {
+          "type": "integer",
+          "description": "Pause between worker pushes, at least 1s."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "RAG configures pushing archived conversations into an any-rag instance."
+    },
+    "Remote": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Base URL of a remote any-messages instance; when set, commands run against it."
+        },
+        "token": {
+          "type": "string",
+          "description": "Bearer token sent to the remote; normally set through ANY_MESSAGES_REMOTE__TOKEN."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Remote points the CLI at a remote instance when URL is set."
+    },
+    "Server": {
+      "properties": {
+        "listen": {
+          "type": "string",
+          "description": "HTTP listen address."
+        },
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Roles the server runs: api, mcp, worker."
+        },
+        "public_url": {
+          "type": "string",
+          "description": "Externally visible base URL, used in OAuth metadata and links."
+        },
+        "agents_listen": {
+          "type": "string",
+          "description": "In-cluster listen address for kagent sessions: it serves /mcp only and accepts only their actorJwt (audience any-messages); never route it from the public host. Empty disables it; needs kagent.address."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Server configures the HTTP listener and the roles it serves."
+    },
+    "Tenancy": {
+      "properties": {
+        "default_tenant": {
+          "type": "string",
+          "description": "Tenant used when no tenants are declared."
+        },
+        "tenants": {
+          "items": {
+            "$ref": "#/$defs/TenantConfig"
+          },
+          "type": "array",
+          "description": "Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one."
+        },
+        "agents": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Tenant of each kagent agent, as \u003cnamespace\u003e/\u003cagent\u003e to a declared tenant. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Tenancy configures tenant derivation."
+    },
+    "TenantConfig": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Tenant id: lowercase letters, digits, - and _, at most 64 characters; unique."
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Token groups admitted to the tenant; at least one, never *."
+        },
+        "access": {
+          "$ref": "#/$defs/Access",
+          "description": "Role groups within the tenant; an empty block falls back to the top-level access block."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "TenantConfig declares one tenant and the groups admitted to it."
+    }
+  }
+}

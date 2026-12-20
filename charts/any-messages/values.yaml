@@ -1,0 +1,138 @@
+# any-messages chart. No secret values live here: secrets are referenced by the name
+# of a Secret you create yourself.
+
+image:
+  repository: ghcr.io/szymonrychu/any-messages
+  # Empty means the chart appVersion, which the OCI-published chart sets to the
+  # release version. Pin image.tag to the X.Y.Z you want on a checkout install.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Secrets (type kubernetes.io/dockerconfigjson) for pulling the image from a
+# private registry, as a list of {name: secret}.
+imagePullSecrets: []
+
+replicaCount: 1
+
+# The service refuses a non-loopback listen address without OIDC unless it
+# runs with --insecure. Secure by default: set config.auth.oidc.issuer, or set
+# this true only for a private trial (the chart refuses it with an ingress).
+# With the bare defaults the chart renders, but the pod fails closed at runtime.
+insecure: false
+
+# The YAML config mounted at /etc/any-messages/config.yaml. Keys are documented in
+# docs/reference/config.md. Never put secret values here: reference them as
+# ${VAR} and provide VAR through secretEnv or extraEnv.
+config:
+  server:
+    # The chart adds the worker role (delivery into kagent sessions, the any-rag
+    # mirror of archived channels) when deliver.enabled or config.rag.url is set.
+    roles: [api, mcp]
+  # auth:
+  #   # Token clients (azp) that run agents, as client id to the name shown. Only for
+  #   # these, a valid X-Any-Messages-Agent header names the agent.
+  #   agent_clients:
+  #     agent-login-client: agents
+
+database:
+  # sqlite or postgres. Postgres is external: any-messages does not deploy one.
+  driver: sqlite
+  # Used for sqlite only (a URL without credentials).
+  sqliteUrl: file:/data/any-messages.db
+
+# Environment variables read from existing Secrets, by name and key. The chart
+# never holds the values.
+secretEnv:
+  # ANY_MESSAGES_DATABASE__URL, required when database.driver is postgres.
+  databaseUrl:
+    secretName: ""
+    key: url
+
+# Extra container env entries (name plus value or valueFrom.secretKeyRef).
+extraEnv: []
+
+# With Postgres, run `any-messages migrate` in an initContainer before the server starts.
+migrate:
+  enabled: true
+
+persistence:
+  # SQLite data volume; ignored when database.driver is postgres.
+  enabled: true
+  size: 2Gi
+  storageClass: ""
+  accessModes: [ReadWriteOnce]
+
+# Port the server listens on inside the pod.
+containerPort: 8080
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# The in-cluster listener of kagent sessions (server.agents_listen): it serves
+# /mcp only and accepts only their actorJwt. It gets a second port on the
+# Service, which must then be ClusterIP, and is never routed by the ingress.
+# Needs config.kagent.address.
+agents:
+  enabled: false
+  containerPort: 8081
+  servicePort: 8081
+
+# Delivery into kagent sessions through the any-agents deliver operation: the
+# pod runs as its own ServiceAccount and mounts a projected token of it with
+# this audience, which any-agents checks with a TokenReview. Set
+# config.deliver.url; the chart sets deliver.token_file.
+deliver:
+  enabled: false
+  audience: any-agents-deliver
+  expirationSeconds: 3600
+
+# An ingress NetworkPolicy for the pod: the http port only from http.from and
+# the agents port only from agents.from (NetworkPolicyPeer lists). http.from
+# must name the ingress controller or gateway pods.
+networkPolicy:
+  enabled: false
+  http:
+    from: []
+  agents:
+    from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kagent
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: any-messages.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+probes:
+  liveness:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  readiness:
+    path: /readyz
+    initialDelaySeconds: 5
+    periodSeconds: 5

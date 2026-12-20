@@ -1,0 +1,9 @@
+/dist/
+/any-messages
+/any-messages.exe
+*.test
+*.migrate-lock
+*.db
+*.db-wal
+*.db-shm
+/THIRD_PARTY_NOTICES/

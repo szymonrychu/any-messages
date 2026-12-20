@@ -1,0 +1,137 @@
+{{- include "any-messages.validate" . -}}
+{{- $image := printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "any-messages.fullname" . }}
+  labels:
+    {{- include "any-messages.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  {{- if include "any-messages.usesSqlite" . }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "any-messages.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "any-messages.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      {{- if .Values.deliver.enabled }}
+      serviceAccountName: {{ include "any-messages.fullname" . }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if and (eq .Values.database.driver "postgres") .Values.migrate.enabled }}
+      initContainers:
+        - name: migrate
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [migrate, --config, /etc/any-messages/config.yaml]
+          env:
+            {{- include "any-messages.env" . | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/any-messages
+              readOnly: true
+      {{- end }}
+      containers:
+        - name: any-messages
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - serve
+            - --config
+            - /etc/any-messages/config.yaml
+            - --listen
+            - {{ printf "0.0.0.0:%v" .Values.containerPort | quote }}
+            {{- if .Values.insecure }}
+            - --insecure
+            {{- end }}
+          env:
+            {{- include "any-messages.env" . | nindent 12 }}
+            {{- if .Values.agents.enabled }}
+            - name: ANY_MESSAGES_SERVER__AGENTS_LISTEN
+              value: {{ printf "0.0.0.0:%v" .Values.agents.containerPort | quote }}
+            {{- end }}
+            {{- if .Values.deliver.enabled }}
+            - name: ANY_MESSAGES_DELIVER__TOKEN_FILE
+              value: /var/run/secrets/any-agents-deliver/token
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.containerPort }}
+            {{- if .Values.agents.enabled }}
+            - name: agents
+              containerPort: {{ .Values.agents.containerPort }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.liveness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readiness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/any-messages
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.deliver.enabled }}
+            - name: deliver-token
+              mountPath: /var/run/secrets/any-agents-deliver
+              readOnly: true
+            {{- end }}
+            {{- if include "any-messages.usesSqlite" . }}
+            - name: data
+              mountPath: /data
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "any-messages.fullname" . }}
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.deliver.enabled }}
+        - name: deliver-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.deliver.audience | quote }}
+                  expirationSeconds: {{ .Values.deliver.expirationSeconds }}
+                  path: token
+        {{- end }}
+        {{- if include "any-messages.usesSqlite" . }}
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "any-messages.fullname" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
