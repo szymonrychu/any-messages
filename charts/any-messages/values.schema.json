@@ -85,6 +85,15 @@
         "expirationSeconds": {"type": "integer", "minimum": 600}
       }
     },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "http": {"type": "object", "additionalProperties": false, "properties": {"from": {"type": "array", "items": {"type": "object"}}}},
+        "agents": {"type": "object", "additionalProperties": false, "properties": {"from": {"type": "array", "items": {"type": "object"}}}}
+      }
+    },
     "ingress": {
       "type": "object",
       "properties": {

@@ -23,6 +23,7 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       enableServiceLinks: false
+      automountServiceAccountToken: false
       {{- if .Values.deliver.enabled }}
       serviceAccountName: {{ include "any-messages.fullname" . }}
       {{- end }}

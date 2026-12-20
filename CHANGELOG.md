@@ -12,4 +12,4 @@
 - Archived channels mirrored into any-rag, one document per conversation.
 - Postgres LISTEN/NOTIFY as a wake hint for waits, the delivery worker and the stream.
 - REST API for every call and the SSE stream `/api/v1/stream`; CLI `channels`, `history`, `post`, `wait`, `mark`, `watch` and `channel create|archive|unarchive|invite|remove`.
-- Chart: the agents listener as a second ClusterIP service port, a projected ServiceAccount token with audience `any-agents-deliver`, the worker role on.
+- Chart: the agents listener as a second ClusterIP service port, a projected ServiceAccount token with audience `any-agents-deliver` (no automounted API token), the worker role whenever delivery or the any-rag mirror is configured, and an optional ingress NetworkPolicy (`networkPolicy.enabled`).

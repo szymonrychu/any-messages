@@ -29,6 +29,13 @@ agents:
   enabled: true
 deliver:
   enabled: true
+networkPolicy:
+  enabled: true
+  http:
+    from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
 ingress:
   enabled: true
   className: nginx

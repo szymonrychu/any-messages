@@ -25,9 +25,9 @@ insecure: false
 # ${VAR} and provide VAR through secretEnv or extraEnv.
 config:
   server:
-    # worker: delivery into kagent sessions (config.deliver.url) and the any-rag
-    # mirror of archived channels (config.rag.url); each runs only when configured.
-    roles: [api, mcp, worker]
+    # The chart adds the worker role (delivery into kagent sessions, the any-rag
+    # mirror of archived channels) when deliver.enabled or config.rag.url is set.
+    roles: [api, mcp]
   # auth:
   #   # Token clients (azp) that run agents, as client id to the name shown. Only for
   #   # these, a valid X-Any-Messages-Agent header names the agent.
@@ -86,6 +86,19 @@ deliver:
   enabled: false
   audience: any-agents-deliver
   expirationSeconds: 3600
+
+# An ingress NetworkPolicy for the pod: the http port only from http.from and
+# the agents port only from agents.from (NetworkPolicyPeer lists). http.from
+# must name the ingress controller or gateway pods.
+networkPolicy:
+  enabled: false
+  http:
+    from: []
+  agents:
+    from:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kagent
 
 ingress:
   enabled: false
