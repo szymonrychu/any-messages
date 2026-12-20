@@ -87,10 +87,12 @@ func (a Actors) Authenticate(r *http.Request) (messages.Principal, error) {
 	agent := id.Namespace + "/" + id.Name
 	p := messages.Principal{Subject: "session:" + id.Session, Name: agent, Session: id.Session, Groups: []string{}}
 	t := a.tenancy()
-	entry := t.Agents[agent]
+	entry, mapped := t.Agents[agent]
 	switch {
 	case len(entry.Grants) > 0:
 		p.TenantID, p.ReadOnly, err = a.bound(r.Context(), t, agent, id, entry.Grants)
+	case a.Live != nil && !mapped:
+		p.TenantID, err = a.unpinned(r.Context(), t, agent, id)
 	default:
 		p.TenantID, err = AgentTenant(t, agent)
 	}
@@ -124,4 +126,15 @@ func (a Actors) bound(ctx context.Context, t config.Tenancy, agent string, id ka
 		return "", false, messages.Refused(messages.ErrForbidden, fmt.Sprintf("agent %s has no grant in project %s", agent, project))
 	}
 	return messages.TenantID(project), grants[i].Role == "read", nil
+}
+
+func (a Actors) unpinned(ctx context.Context, t config.Tenancy, agent string, id kagent.Identity) (messages.TenantID, error) {
+	project, err := a.sessionProject(ctx, agent, id)
+	if err != nil {
+		return "", err
+	}
+	if !declared(t, project) {
+		return "", messages.Refused(messages.ErrForbidden, fmt.Sprintf("project %s of the session of agent %s is not a live tenant", project, agent))
+	}
+	return messages.TenantID(project), nil
 }
