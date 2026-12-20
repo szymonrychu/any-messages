@@ -92,7 +92,7 @@ type Claims struct {
 type Tenancy struct {
 	DefaultTenant string            `koanf:"default_tenant" yaml:"default_tenant"` // Tenant used when no tenants are declared.
 	Tenants       []TenantConfig    `koanf:"tenants" yaml:"tenants"`               // Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one.
-	Agents        map[string]string `koanf:"agents" yaml:"agents"`                 // Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant. An unmapped agent gets default_tenant only when at most one tenant is declared, and is refused otherwise.
+	Agents        map[string]string `koanf:"agents" yaml:"agents"`                 // Tenant of each kagent agent, as <namespace>/<agent> to a declared tenant. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are.
 }
 
 // TenantConfig declares one tenant and the groups admitted to it.

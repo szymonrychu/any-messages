@@ -62,7 +62,7 @@ func TestAgentTenantFailsClosedWithSeveralTenants(t *testing.T) {
 	}
 	one := config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{{Name: "a", Groups: []string{"g"}}}}
 	got, err := auth.AgentTenant(one, "kagent/stray")
-	if err != nil || got != "default" {
+	if err != nil || got != "a" {
 		t.Fatalf("one tenant: %q %v", got, err)
 	}
 	e := newEngine(t)

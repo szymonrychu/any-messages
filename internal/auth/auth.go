@@ -406,14 +406,17 @@ func (f *keysFloor) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // AgentTenant is the tenant of the kagent agent ("<namespace>/<agent>"):
 // its tenancy.agents entry, which must name a declared tenant (or
-// default_tenant when none is declared); unmapped, default_tenant when at most
-// one tenant is declared. Anything else is messages.ErrForbidden, so an
-// unmapped agent never lands in a tenant by accident.
+// default_tenant when none is declared); unmapped, the one declared tenant,
+// or default_tenant when none is declared. Anything else is
+// messages.ErrForbidden, so an unmapped agent never lands in a tenant by
+// accident.
 func AgentTenant(t config.Tenancy, agent string) (messages.TenantID, error) {
 	name, mapped := t.Agents[agent]
 	switch {
-	case !mapped && len(t.Tenants) <= 1:
+	case !mapped && len(t.Tenants) == 0:
 		return messages.TenantID(t.DefaultTenant), nil
+	case !mapped && len(t.Tenants) == 1:
+		return messages.TenantID(t.Tenants[0].Name), nil
 	case !mapped:
 		return "", messages.Refused(messages.ErrForbidden, fmt.Sprintf("agent %s is not mapped to a tenant in tenancy.agents", agent))
 	case len(t.Tenants) == 0 && name == t.DefaultTenant,

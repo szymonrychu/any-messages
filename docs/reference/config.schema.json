@@ -336,7 +336,7 @@
             "type": "string"
           },
           "type": "object",
-          "description": "Tenant of each kagent agent, as \u003cnamespace\u003e/\u003cagent\u003e to a declared tenant. An unmapped agent gets default_tenant only when at most one tenant is declared, and is refused otherwise."
+          "description": "Tenant of each kagent agent, as \u003cnamespace\u003e/\u003cagent\u003e to a declared tenant. An unmapped agent gets the one declared tenant, or default_tenant when none is declared, and is refused when several are."
         }
       },
       "additionalProperties": false,
