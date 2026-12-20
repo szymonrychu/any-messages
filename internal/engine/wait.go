@@ -15,8 +15,13 @@ const (
 	pollEvery   = time.Second
 )
 
+// Hints returns a channel hinted soon after events commit (Postgres
+// LISTEN/NOTIFY; never on SQLite) and its stop func. Polling stays the truth:
+// a hint only makes the next poll come early.
+func (e *Engine) Hints(ctx context.Context) (<-chan struct{}, func()) { return e.st.Hints(ctx) }
+
 // MessageWait returns the messages matching f after f.After as soon as there
-// are any, polling every second, or an empty page at the timeout (default 25
+// are any, polling every second and on every hint, or an empty page at the timeout (default 25
 // s, at most 50 s); either way NextCursor is where to wait from next. An
 // empty f.After waits from now. Named channels record p as their member.
 func (e *Engine) MessageWait(ctx context.Context, p messages.Principal, f messages.Filter, timeout time.Duration) (messages.Page, error) {
@@ -39,6 +44,8 @@ func (e *Engine) MessageWait(ctx context.Context, p messages.Principal, f messag
 			return messages.Page{}, err
 		}
 	}
+	hints, stop := e.Hints(wait)
+	defer stop()
 	tick := time.NewTicker(pollEvery)
 	defer tick.Stop()
 	for {
@@ -64,6 +71,7 @@ func (e *Engine) MessageWait(ctx context.Context, p messages.Principal, f messag
 		select {
 		case <-wait.Done():
 		case <-tick.C:
+		case <-hints:
 		}
 	}
 }

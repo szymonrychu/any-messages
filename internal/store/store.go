@@ -41,6 +41,7 @@ type Store struct {
 	pg      bool
 	version int64
 	queries atomic.Int64
+	hub     hub
 }
 
 // QueryCount is the number of statements run through transactions so far, for
@@ -128,6 +129,7 @@ func migrate(ctx context.Context, s *Store, driver migrations.Driver) (*Store, e
 
 // Close closes both pools.
 func (s *Store) Close() error {
+	s.hub.stop()
 	if s.ro == s.rw {
 		return s.rw.Close()
 	}

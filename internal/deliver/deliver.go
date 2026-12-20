@@ -107,8 +107,11 @@ func (w *Worker) send(ctx context.Context, d engine.Delivery) error {
 	return nil
 }
 
-// Run passes every interval until ctx ends; a failed pass is logged.
+// Run passes every interval and on every hint that events committed, until
+// ctx ends; a failed pass is logged.
 func (w *Worker) Run(ctx context.Context, every time.Duration) error {
+	hints, stop := w.o.Engine.Hints(ctx)
+	defer stop()
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
@@ -119,6 +122,7 @@ func (w *Worker) Run(ctx context.Context, every time.Duration) error {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+		case <-hints:
 		}
 	}
 }
