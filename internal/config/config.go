@@ -99,7 +99,7 @@ type Tenancy struct {
 
 // TenancyFeed is the any-agents projects feed a follower polls for console projects.
 type TenancyFeed struct {
-	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the any-agents projects feed listener (GET <url>/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants.
+	URL       string        `koanf:"url" yaml:"url"`               // Full URL of the any-agents projects feed (GET, for example http://any-agents-projects.any-agents.svc:8088/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants.
 	TokenFile string        `koanf:"token_file" yaml:"token_file"` // Path of the projected ServiceAccount token (audience any-agents-projects), read on every call; required with url.
 	Every     time.Duration `koanf:"every" yaml:"every"`           // Pause between polls, at least 1s.
 	Stale     time.Duration `koanf:"stale" yaml:"stale"`           // Failed polls for longer than this drop the feed tenants and keep the declared ones; more than every.

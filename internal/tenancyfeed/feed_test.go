@@ -35,6 +35,10 @@ func (f *fakeFeed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.auth = r.Header.Get("Authorization")
+	if r.URL.Path != "/projects" {
+		http.NotFound(w, r)
+		return
+	}
 	w.WriteHeader(f.status)
 	_, _ = w.Write([]byte(f.body))
 }
@@ -63,7 +67,7 @@ func newRig(t *testing.T, base config.Tenancy) *rig {
 	clk := &clock{t: time.Unix(1000, 0)}
 	live := config.NewLive(base)
 	f := tenancyfeed.New(tenancyfeed.Options{
-		Feed: config.TenancyFeed{URL: srv.URL, TokenFile: tok, Every: 30 * time.Second, Stale: 5 * time.Minute,
+		Feed: config.TenancyFeed{URL: srv.URL + "/projects", TokenFile: tok, Every: 30 * time.Second, Stale: 5 * time.Minute,
 			Groups: []string{"messages-users"}, Reserved: []string{"reserved"}},
 		Base: base, Live: live, HTTP: srv.Client(), Now: clk.now,
 	})
@@ -204,5 +208,34 @@ func TestGlobalAgentGrantsApplyOnFeedTenantsExactElseStar(t *testing.T) {
 	actors.Scope = fakeScope{"s1": "ops"}
 	if _, err = actors.Authenticate(req); err == nil {
 		t.Fatal("a global agent has no grant on a declared tenant it was not given")
+	}
+}
+
+func TestAnswerWithoutProjectsIsAFailedPoll(t *testing.T) {
+	r := newRig(t, declaredBase)
+	r.feed.set(200, `{"projects":{"b":{}},"global":{"agents":{}}}`)
+	if err := r.f.Poll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r.feed.set(200, `{}`)
+	r.clk.t = r.clk.t.Add(6 * time.Minute)
+	if err := r.f.Poll(t.Context()); err == nil {
+		t.Fatal("a 200 without projects must fail")
+	}
+	if got := names(r.live.Load()); !slices.Equal(got, []string{"default", "ops"}) {
+		t.Fatalf("after stale: %v", got)
+	}
+}
+
+func TestPinnedAgentNeverReceivesFeedGrants(t *testing.T) {
+	base := declaredBase
+	base.Agents = map[string]config.AgentTenants{"kagent/pinned": {Tenant: "default"}}
+	r := newRig(t, base)
+	r.feed.set(200, `{"projects":{"b":{}},"global":{"agents":{"kagent/pinned":{"grants":{"*":"write"}}}}}`)
+	if err := r.f.Poll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if e := r.live.Load().Agents["kagent/pinned"]; e.Tenant != "default" || len(e.Grants) != 0 {
+		t.Fatalf("entry = %+v", e)
 	}
 }

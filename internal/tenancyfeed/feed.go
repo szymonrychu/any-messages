@@ -98,7 +98,7 @@ func (f *Follower) fetch(ctx context.Context) (body, error) {
 	if err != nil {
 		return b, fmt.Errorf("feed token: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(f.o.Feed.URL, "/")+"/projects", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.o.Feed.URL, nil)
 	if err != nil {
 		return b, err
 	}
@@ -113,6 +113,9 @@ func (f *Follower) fetch(ctx context.Context) (body, error) {
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&b); err != nil {
 		return b, fmt.Errorf("feed body: %w", err)
+	}
+	if b.Projects == nil {
+		return b, fmt.Errorf("feed body has no projects")
 	}
 	return b, nil
 }

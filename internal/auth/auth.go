@@ -79,7 +79,6 @@ type Option func(*options)
 // WithClock replaces time.Now for token times and the key refetch floor.
 func WithClock(now func() time.Time) Option { return func(o *options) { o.now = now } }
 
-// WithLive makes the verifier read its tenancy from l, so a swap of l applies to the next request.
 func WithLive(l *config.Live) Option { return func(o *options) { o.live = l } }
 
 // WithTransport replaces http.DefaultTransport for requests to the issuer.
