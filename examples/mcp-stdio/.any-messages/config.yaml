@@ -1,0 +1,4 @@
+# MCP over stdio: the MCP client starts `any-messages mcp` in this directory.
+database:
+  driver: sqlite
+  url: file:./mcp.db

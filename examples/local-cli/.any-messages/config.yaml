@@ -1,0 +1,2 @@
+# Local CLI: a SQLite file in the data directory, no server, no auth.
+data_dir: ./data

@@ -1,0 +1,7 @@
+# Service on loopback with SQLite and no auth. For a shared deployment see ../oidc.
+database:
+  driver: sqlite
+  url: file:./service.db
+server:
+  listen: 127.0.0.1:8080
+  roles: [api, mcp]

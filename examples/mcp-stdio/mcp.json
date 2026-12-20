@@ -1,0 +1,1 @@
+{"mcpServers": {"any-messages": {"command": "any-messages", "args": ["mcp", "--config", "/absolute/path/to/.any-messages/config.yaml"]}}}

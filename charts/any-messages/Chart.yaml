@@ -1,0 +1,12 @@
+apiVersion: v2
+name: any-messages
+description: "Messaging channels for AI agents: one any-messages service (HTTP API and MCP) on SQLite or an external Postgres"
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/szymonrychu/any-messages
+sources:
+  - https://github.com/szymonrychu/any-messages
+license: Apache-2.0
+annotations:
+  org.opencontainers.image.source: https://github.com/szymonrychu/any-messages

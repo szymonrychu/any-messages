@@ -1,0 +1,277 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/szymonrychu/any-messages/internal/config/config",
+  "$ref": "#/$defs/Config",
+  "$defs": {
+    "Access": {
+      "properties": {
+        "readers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Groups allowed to read messages."
+        },
+        "writers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Groups allowed to post and change messages."
+        },
+        "admins": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Groups with every role."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Access names the groups holding each role."
+    },
+    "Auth": {
+      "properties": {
+        "oidc": {
+          "$ref": "#/$defs/OIDC",
+          "description": "OIDC identity provider."
+        },
+        "claims": {
+          "$ref": "#/$defs/Claims",
+          "description": "Claim mapping."
+        },
+        "agent_clients": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Token clients (the azp claim) that run agents, as client id to the name shown, for example agent-proxy: agents. Only for these, a valid X-Any-Messages-Agent header names the agent; it never changes tenant, groups or role. Neither key nor value may be empty, and the name must match ^[\\p{L}\\p{N}._@+-]{1,64}$ (no spaces or brackets); no person can then use it as a name."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Auth configures OIDC and claim mapping."
+    },
+    "Claims": {
+      "properties": {
+        "groups": {
+          "type": "string",
+          "description": "Token claim that carries the group names: a top-level claim name, else a dotted path such as realm_access.roles."
+        },
+        "groups_prefix": {
+          "type": "string",
+          "description": "Prefix stripped from group names that carry it, before groups_map applies."
+        },
+        "groups_map": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Renames token groups to the group names used in access blocks; a target may not be empty or \"*\"."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Claims names the token claim that carries groups and how they are renamed."
+    },
+    "Config": {
+      "properties": {
+        "data_dir": {
+          "type": "string",
+          "description": "Directory for the default sqlite database and per-tenant database files."
+        },
+        "database": {
+          "$ref": "#/$defs/Database",
+          "description": "Store selection."
+        },
+        "log": {
+          "$ref": "#/$defs/Log",
+          "description": "Logging."
+        },
+        "auth": {
+          "$ref": "#/$defs/Auth",
+          "description": "Authentication."
+        },
+        "tenancy": {
+          "$ref": "#/$defs/Tenancy",
+          "description": "Tenant derivation."
+        },
+        "access": {
+          "$ref": "#/$defs/Access",
+          "description": "Role groups; a tenant's own access block overrides it when non-empty."
+        },
+        "local": {
+          "$ref": "#/$defs/Local",
+          "description": "Local command identity."
+        },
+        "remote": {
+          "$ref": "#/$defs/Remote",
+          "description": "Remote instance."
+        },
+        "server": {
+          "$ref": "#/$defs/Server",
+          "description": "HTTP server."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Config is the single source of truth for every setting."
+    },
+    "Database": {
+      "properties": {
+        "driver": {
+          "type": "string",
+          "description": "Store backend: sqlite or postgres."
+        },
+        "url": {
+          "type": "string",
+          "description": "Database URL; a sqlite file: URL or a postgres:// URL."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Database selects the store: sqlite or postgres."
+    },
+    "Local": {
+      "properties": {
+        "principal": {
+          "$ref": "#/$defs/Principal",
+          "description": "Identity of local, unauthenticated commands."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Local is the identity used by local, unauthenticated commands."
+    },
+    "Log": {
+      "properties": {
+        "level": {
+          "type": "string",
+          "description": "Log level: debug, info, warn or error."
+        },
+        "format": {
+          "type": "string",
+          "description": "Log format: text or json."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Log configures the stderr logger."
+    },
+    "OIDC": {
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "description": "OIDC issuer URL (https, or http on a loopback host); empty disables token authentication."
+        },
+        "audience": {
+          "type": "string",
+          "description": "Expected token audience."
+        },
+        "client_id": {
+          "type": "string",
+          "description": "Client ID used by login."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "OIDC identifies the identity provider."
+    },
+    "Principal": {
+      "properties": {
+        "subject": {
+          "type": "string",
+          "description": "Subject name."
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Group memberships; * (local only) matches every role group and is rejected everywhere else."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Principal is a subject with group memberships."
+    },
+    "Remote": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Base URL of a remote any-messages instance; when set, commands run against it."
+        },
+        "token": {
+          "type": "string",
+          "description": "Bearer token sent to the remote; normally set through ANY_MESSAGES_REMOTE__TOKEN."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Remote points the CLI at a remote instance when URL is set."
+    },
+    "Server": {
+      "properties": {
+        "listen": {
+          "type": "string",
+          "description": "HTTP listen address."
+        },
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Roles the server runs: api, mcp."
+        },
+        "public_url": {
+          "type": "string",
+          "description": "Externally visible base URL, used in OAuth metadata and links."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Server configures the HTTP listener and the roles it serves."
+    },
+    "Tenancy": {
+      "properties": {
+        "default_tenant": {
+          "type": "string",
+          "description": "Tenant used when no tenants are declared."
+        },
+        "tenants": {
+          "items": {
+            "$ref": "#/$defs/TenantConfig"
+          },
+          "type": "array",
+          "description": "Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Tenancy configures tenant derivation."
+    },
+    "TenantConfig": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Tenant id: lowercase letters, digits, - and _, at most 64 characters; unique."
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Token groups admitted to the tenant; at least one, never *."
+        },
+        "access": {
+          "$ref": "#/$defs/Access",
+          "description": "Role groups within the tenant; an empty block falls back to the top-level access block."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "TenantConfig declares one tenant and the groups admitted to it."
+    }
+  }
+}

@@ -1,0 +1,34 @@
+# Postgres and Ingress: CI renders this to prove the second shape.
+replicaCount: 2
+image:
+  tag: 0.1.0
+insecure: false
+imagePullSecrets:
+  - name: regcred
+global:
+  imagePullSecrets:
+    - name: regcred
+config:
+  server:
+    public_url: https://any-messages.example.com
+  auth:
+    oidc:
+      issuer: https://idp.example.com
+      audience: any-messages
+      client_id: any-messages
+database:
+  driver: postgres
+secretEnv:
+  databaseUrl:
+    secretName: any-messages-db
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: any-messages.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: any-messages-tls
+      hosts: [any-messages.example.com]

@@ -1,0 +1,34 @@
+# OIDC and two tenants from groups. Secrets come from the environment:
+# ANY_MESSAGES_DATABASE__URL.
+database:
+  driver: postgres
+  url: postgres://anymessages:CHANGE_ME@db.example.com:5432/anymessages?sslmode=require
+server:
+  listen: 0.0.0.0:8080
+  roles: [api, mcp]
+  public_url: https://messages.example.com
+auth:
+  oidc:
+    issuer: https://id.example.com/realms/main
+    audience: any-messages
+    client_id: any-messages
+  # Tokens of this client run agents; the header X-Any-Messages-Agent names which one.
+  agent_clients:
+    agent-proxy: agents
+  claims:
+    groups: groups
+    groups_map:
+      eng-leads: messages-admins
+tenancy:
+  tenants:
+    - name: platform
+      groups: [platform-team, messages-admins]
+      access:
+        readers: [platform-team]
+        writers: [platform-team]
+        admins: [messages-admins]
+    - name: data
+      groups: [data-team]
+      access:
+        readers: [data-team]
+        writers: [data-team]

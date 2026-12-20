@@ -1,0 +1,4 @@
+title = "any-messages gitleaks config"
+
+[extend]
+useDefault = true

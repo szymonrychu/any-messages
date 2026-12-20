@@ -1,0 +1,87 @@
+[tools]
+go = "1.27.4"
+goreleaser = "2.20.4"
+helm = "3.19.0"
+"aqua:anchore/syft" = "1.57.2"
+golangci-lint = "2.15.0"
+gitleaks = "8.30.1"
+"go:github.com/google/go-licenses/v2" = "2.0.1"
+
+[env]
+CGO_ENABLED = "0"
+
+[tasks.install]
+description = "Download Go module dependencies"
+run = "go mod download"
+
+[tasks.test]
+description = "Run all tests"
+run = "go test ./..."
+
+[tasks."test:race"]
+description = "Run the concurrency-sensitive packages under the race detector (needs cgo and a C compiler); add packages as they exist"
+env = { CGO_ENABLED = "1" }
+run = "go test -race -count=1 ./internal/cli/... ./internal/auth/... ./internal/client/... ./internal/login/... ./internal/api/..."
+
+[tasks."test:postgres"]
+description = "Run the Postgres-backed tests (needs ANY_MESSAGES_TEST_POSTGRES_URL); extend as packages gain Postgres tests"
+# -p 1: the packages share one database and the first two drop the public schema per test
+run = "go test -p 1 -count=1 -v ./internal/migrations/... ./internal/store/... ./internal/engine/..."
+
+[tasks."test:critical"]
+description = "Run the tests tagged critical"
+run = "go test -run Critical ./..."
+
+[tasks.lint]
+description = "Run golangci-lint"
+run = "golangci-lint run ./..."
+
+[tasks.fmt]
+description = "Format Go sources"
+run = "golangci-lint fmt ./..."
+
+[tasks."docs:gen"]
+description = "Regenerate docs/reference (config schema, config table, CLI reference)"
+run = "go run ./tools/gendocs"
+
+[tasks.licenses]
+description = "Fail when a dependency has a license outside the allowlist"
+# segmentio/asm is MIT-0 (license file not detected by go-licenses).
+run = "go-licenses check ./cmd/... --ignore github.com/segmentio/asm --allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0"
+
+[tasks."docs:quickstart"]
+description = "Run the sh ci blocks of the quickstarts against a freshly built binary, and check relative links"
+run = """
+bin=$(mktemp -d)/any-messages
+go build -o "$bin" ./cmd/any-messages
+scripts/docs-quickstart.sh "$bin" docs/quickstart/*.md
+scripts/check-links.sh
+"""
+
+[tasks."check:examples"]
+description = "Check that every config under examples/ passes config validate"
+run = """
+bin=$(mktemp -d)/any-messages
+go build -o "$bin" ./cmd/any-messages
+scripts/check-examples.sh "$bin"
+"""
+
+[tasks."release:snapshot"]
+description = "Dry-run release: binaries, zips, checksums, SBOMs and images, nothing published (needs Docker for images)"
+run = "goreleaser release --snapshot --clean --skip=publish"
+
+[tasks."check:zips"]
+description = "Check the release zips in dist: contents per platform, checksums, linux amd64 binary smoke run"
+run = "scripts/check-zips.sh dist"
+
+[tasks."smoke:image"]
+description = "Run an image, check /readyz and /api/v1/whoami: mise run smoke:image IMAGE"
+run = "scripts/smoke-image.sh"
+
+[tasks."check:chart"]
+description = "Check charts/any-messages: one chart, helm lint and template for default and Postgres+Ingress values, no Secret objects, guards fail closed"
+run = "scripts/check-chart.sh"
+
+[tasks."check:hygiene"]
+description = "Check project hygiene: URL hosts are example domains, loopback or allowed public sites; no sibling modules; project files and mise tasks; actions pinned by SHA"
+run = "scripts/check-hygiene.sh"
