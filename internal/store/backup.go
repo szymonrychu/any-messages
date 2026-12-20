@@ -86,7 +86,7 @@ var BackupTables = []BackupTable{
 	{Name: "members", OrderBy: "tenant_id, channel_id, member_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "channel_id"),
 		cols(Text, "member_id", "name", "kind", "trigger"), cols(Time, "first_seen"), cols(NullTime, "removed_at"))},
 	{Name: "deliveries", OrderBy: "tenant_id, channel_id, member_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "channel_id"),
-		cols(Text, "member_id"), cols(NullTime, "last_sent_at"), cols(Int, "pending_from_seq"), cols(NullTime, "hour_window_start"), cols(Int, "hour_count"))},
+		cols(Text, "member_id"), cols(NullTime, "last_sent_at"), cols(Int, "pending_from_seq"), cols(NullTime, "hour_window_start"), cols(Int, "hour_count", "last_hop"))},
 	{Name: "read_cursors", OrderBy: "tenant_id, channel_id, member_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "channel_id"),
 		cols(Text, "member_id"), cols(Int, "seq"))},
 }

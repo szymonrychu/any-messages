@@ -116,6 +116,10 @@
         "kagent": {
           "$ref": "#/$defs/Kagent",
           "description": "kagent controller, which resolves the tokens of kagent sessions."
+        },
+        "deliver": {
+          "$ref": "#/$defs/Deliver",
+          "description": "Delivery of new messages into kagent sessions through any-agents (worker role)."
         }
       },
       "additionalProperties": false,
@@ -136,6 +140,25 @@
       "additionalProperties": false,
       "type": "object",
       "description": "Database selects the store: sqlite or postgres."
+    },
+    "Deliver": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Base URL of the any-agents deliver listener; empty disables delivery."
+        },
+        "token_file": {
+          "type": "string",
+          "description": "Path of the projected ServiceAccount token (audience any-agents-deliver), read on every call; required with url."
+        },
+        "hourly_budget": {
+          "type": "integer",
+          "description": "Deliveries per session per hour across channels; at least 1."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Deliver is the any-agents deliver operation the worker sends messages through, as POST \u003curl\u003e/sessions/\u003cid\u003e/messages."
     },
     "Kagent": {
       "properties": {
@@ -241,7 +264,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Roles the server runs: api, mcp."
+          "description": "Roles the server runs: api, mcp, worker."
         },
         "public_url": {
           "type": "string",

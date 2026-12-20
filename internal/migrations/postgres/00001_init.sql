@@ -89,6 +89,7 @@ CREATE TABLE deliveries (
     pending_from_seq  BIGINT NOT NULL DEFAULT 0,
     hour_window_start TIMESTAMPTZ,
     hour_count        INTEGER NOT NULL DEFAULT 0,
+    last_hop          INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (tenant_id, channel_id, member_id),
     FOREIGN KEY (tenant_id, channel_id) REFERENCES channels (tenant_id, id)
 );

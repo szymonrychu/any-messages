@@ -20,6 +20,15 @@ type Config struct {
 	Remote   Remote   `koanf:"remote" yaml:"remote"`     // Remote instance.
 	Server   Server   `koanf:"server" yaml:"server"`     // HTTP server.
 	Kagent   Kagent   `koanf:"kagent" yaml:"kagent"`     // kagent controller, which resolves the tokens of kagent sessions.
+	Deliver  Deliver  `koanf:"deliver" yaml:"deliver"`   // Delivery of new messages into kagent sessions through any-agents (worker role).
+}
+
+// Deliver is the any-agents deliver operation the worker sends messages
+// through, as POST <url>/sessions/<id>/messages.
+type Deliver struct {
+	URL          string `koanf:"url" yaml:"url"`                     // Base URL of the any-agents deliver listener; empty disables delivery.
+	TokenFile    string `koanf:"token_file" yaml:"token_file"`       // Path of the projected ServiceAccount token (audience any-agents-deliver), read on every call; required with url.
+	HourlyBudget int    `koanf:"hourly_budget" yaml:"hourly_budget"` // Deliveries per session per hour across channels; at least 1.
 }
 
 // Kagent is the controller whose AgentIdentityService resolves the actorJwt of
@@ -112,7 +121,7 @@ type Remote struct {
 // Server configures the HTTP listener and the roles it serves.
 type Server struct {
 	Listen       string   `koanf:"listen" yaml:"listen"`               // HTTP listen address.
-	Roles        []string `koanf:"roles" yaml:"roles"`                 // Roles the server runs: api, mcp.
+	Roles        []string `koanf:"roles" yaml:"roles"`                 // Roles the server runs: api, mcp, worker.
 	PublicURL    string   `koanf:"public_url" yaml:"public_url"`       // Externally visible base URL, used in OAuth metadata and links.
 	AgentsListen string   `koanf:"agents_listen" yaml:"agents_listen"` // In-cluster listen address for kagent sessions: it serves /mcp only and accepts only their actorJwt (audience any-messages); never route it from the public host. Empty disables it; needs kagent.address.
 }
@@ -130,6 +139,7 @@ func Default() Config {
 		Tenancy:  Tenancy{DefaultTenant: "default"},
 		Local:    Local{Principal: Principal{Subject: "local", Groups: []string{"*"}}},
 		Server:   Server{Listen: "127.0.0.1:8080", Roles: []string{string(RoleAPI), string(RoleMCP)}},
+		Deliver:  Deliver{HourlyBudget: 30},
 	}
 }
 
@@ -146,6 +156,7 @@ type Role string
 
 // Server roles.
 const (
-	RoleAPI Role = "api"
-	RoleMCP Role = "mcp"
+	RoleAPI    Role = "api"
+	RoleMCP    Role = "mcp"
+	RoleWorker Role = "worker"
 )

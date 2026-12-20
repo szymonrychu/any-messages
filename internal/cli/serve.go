@@ -18,6 +18,7 @@ import (
 	"github.com/szymonrychu/any-messages/internal/api"
 	"github.com/szymonrychu/any-messages/internal/auth"
 	"github.com/szymonrychu/any-messages/internal/config"
+	"github.com/szymonrychu/any-messages/internal/deliver"
 	"github.com/szymonrychu/any-messages/internal/engine"
 	"github.com/szymonrychu/any-messages/internal/kagent"
 	"github.com/szymonrychu/any-messages/internal/mcpserver"
@@ -99,6 +100,10 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	g, gctx := errgroup.WithContext(ctx)
+	if cfg.Server.Has(config.RoleWorker) && cfg.Deliver.URL != "" {
+		w := deliver.New(deliver.Options{Engine: e, URL: cfg.Deliver.URL, TokenFile: cfg.Deliver.TokenFile, Log: log})
+		g.Go(func() error { return w.Run(gctx, deliver.Every) })
+	}
 	if cfg.Server.AgentsListen != "" {
 		kc, kerr := kagentClient(cfg.Kagent)
 		if kerr != nil {

@@ -11,7 +11,7 @@ import (
 )
 
 // roles are the valid server roles.
-var roles = []string{string(RoleAPI), string(RoleMCP)}
+var roles = []string{string(RoleAPI), string(RoleMCP), string(RoleWorker)}
 
 // wildcardGroup matches every role group; it is valid only in local.principal.groups.
 const wildcardGroup = "*"
@@ -152,6 +152,20 @@ func (c Config) ValidateServe() error {
 	}
 	if c.Server.AgentsListen != "" && !httpURL(c.Kagent.Address) {
 		p.add("kagent.address: an http or https URL is required to serve server.agents_listen")
+	}
+	if c.Server.Has(RoleWorker) && c.Deliver.URL == "" {
+		p.add("server.roles: the worker role needs deliver.url")
+	}
+	if c.Deliver.URL != "" {
+		if !httpURL(c.Deliver.URL) {
+			p.add("deliver.url: must be an http or https URL")
+		}
+		if c.Deliver.TokenFile == "" {
+			p.add("deliver.token_file: required with deliver.url")
+		}
+		if c.Deliver.HourlyBudget < 1 {
+			p.add("deliver.hourly_budget: must be at least 1")
+		}
 	}
 	return p.err()
 }

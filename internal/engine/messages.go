@@ -91,10 +91,18 @@ func (e *Engine) post(ctx context.Context, tx *store.Tx, p messages.Principal, c
 	if err != nil {
 		return messages.Message{}, err
 	}
-	return tx.PostMessage(ctx, p.TenantID, c, messages.Message{
+	hop, err := postHop(ctx, tx, p)
+	if err != nil {
+		return messages.Message{}, err
+	}
+	m, err := tx.PostMessage(ctx, p.TenantID, c, messages.Message{
 		SenderKind: self.Kind, SenderID: self.ID, SenderName: self.Name, SenderAdmin: e.access(p.TenantID).Allows(p, messages.RoleAdmin),
-		Body: in.Body, ReplyTo: in.ReplyTo, Mentions: mentions,
+		Body: in.Body, ReplyTo: in.ReplyTo, Mentions: mentions, Hop: hop,
 	})
+	if err != nil {
+		return m, err
+	}
+	return m, markPending(ctx, tx, p.TenantID, c, m)
 }
 
 // ChannelHistory reads one channel through f and records p as its member.
