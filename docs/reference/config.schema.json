@@ -385,7 +385,7 @@
       "properties": {
         "url": {
           "type": "string",
-          "description": "Full URL of the any-agents projects feed (GET, for example http://any-agents-projects.any-agents.svc:8088/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants."
+          "description": "Full URL of the any-agents projects feed (GET, for example https://feed.example.com/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants."
         },
         "token_file": {
           "type": "string",

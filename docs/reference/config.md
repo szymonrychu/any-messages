@@ -25,7 +25,7 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_MESSAGE
 | `tenancy.tenants[].access.readers` | YAML only | list of string |  | Groups allowed to read messages. |
 | `tenancy.tenants[].access.members` | YAML only | list of string |  | Groups allowed to post messages and to set their own read cursors and triggers. |
 | `tenancy.tenants[].access.admins` | YAML only | list of string |  | Groups with every role. |
-| `tenancy.feed.url` | `ANY_MESSAGES_TENANCY__FEED__URL` | string |  | Full URL of the any-agents projects feed (GET, for example http://any-agents-projects.any-agents.svc:8088/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants. |
+| `tenancy.feed.url` | `ANY_MESSAGES_TENANCY__FEED__URL` | string |  | Full URL of the any-agents projects feed (GET, for example https://feed.example.com/projects): https, or http only to an in-cluster host ending in .svc or .svc.cluster.local, since every call carries the ServiceAccount token; empty turns the feed off. Needs tenancy.tenants. |
 | `tenancy.feed.token_file` | `ANY_MESSAGES_TENANCY__FEED__TOKEN_FILE` | string |  | Path of the projected ServiceAccount token (audience any-agents-projects), read on every call; required with url. |
 | `tenancy.feed.every` | `ANY_MESSAGES_TENANCY__FEED__EVERY` | duration | `30s` | Pause between polls, at least 1s. |
 | `tenancy.feed.stale` | `ANY_MESSAGES_TENANCY__FEED__STALE` | duration | `5m0s` | Failed polls for longer than this drop the feed tenants and keep the declared ones; more than every. |
