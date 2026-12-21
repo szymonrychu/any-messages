@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.1 - 2026-12-21
+
+### Fixed
+
+- A session bound to any-agents' super-project `global` acts in the default tenant, under the normal grant check (an agent without a grant in default is still refused); before, it was refused with "no grant in project global".
+
 ## v0.5.0 - 2026-12-21
 
 ### Added
