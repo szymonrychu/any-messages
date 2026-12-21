@@ -6,6 +6,7 @@
 
 - `POST /api/v1/channels` takes an optional `members_only`: a service client may open an open channel; the default stays members-only for it and open for an admin.
 - `PATCH /api/v1/channels/{name}` with `{topic}` sets the topic, for an admin or the service client that created the channel.
+- A service client posts on the channels it created, as a helper that is not a member (never admin), and an `idempotency_key` on the post makes it happen once per channel and key. Migration `00003_message_idem_key` (schema version 3); backups carry `idem_key`, so an archive of schema 2 is refused.
 
 ## v0.4.1 - 2026-12-20
 

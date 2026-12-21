@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/szymonrychu/any-messages/internal/config"
 	"github.com/szymonrychu/any-messages/internal/engine"
 	"github.com/szymonrychu/any-messages/internal/messages"
 )
@@ -102,4 +103,39 @@ func TestMessageWait(t *testing.T) {
 	if err != nil || fmt.Sprint(ids(got.Items)) != "[landed]" || time.Since(start) > 3*time.Second {
 		t.Fatalf("early wait: %v %v after %v", ids(got.Items), err, time.Since(start))
 	}
+}
+
+func TestServicePost(t *testing.T) {
+	e := newEngine(t, func(c *config.Config) {
+		c.Tenancy.Tenants = []config.TenantConfig{{Name: string(tenantA), Groups: []string{"g"}}}
+	})
+	ctx := t.Context()
+	svc := messages.Principal{Subject: "svc-sub", TenantID: tenantA, Service: true}
+	open := false
+	if _, err := e.ChannelCreate(ctx, svc, "agent-reports", "", &open); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ChannelInvite(ctx, svc, "agent-reports", "s1", messages.TriggerAll); err != nil {
+		t.Fatal(err)
+	}
+	first, err := e.MessagePost(ctx, svc, messages.Post{Channel: "agent-reports", Body: "run 7 failed", IdempotencyKey: "report:7"})
+	if err != nil || first.SenderKind != messages.SenderHelper || first.SenderAdmin {
+		t.Fatalf("service post: %+v %v", first, err)
+	}
+	due, err := e.PendingDeliveries(ctx, time.Now())
+	if err != nil || len(due) != 1 || due[0].Member != "session:s1" || len(due[0].Messages) != 1 {
+		t.Fatalf("deliveries %+v (%v)", due, err)
+	}
+	again, err := e.MessagePost(ctx, svc, messages.Post{Channel: "agent-reports", Body: "run 7 failed", IdempotencyKey: "report:7"})
+	if err != nil || again.ID != first.ID {
+		t.Fatalf("second post: %+v %v", again, err)
+	}
+	if due, err = e.PendingDeliveries(ctx, time.Now()); err != nil || len(due) != 1 || len(due[0].Messages) != 1 {
+		t.Fatalf("deliveries after repeat %+v (%v)", due, err)
+	}
+	if _, err := e.ChannelCreate(ctx, who(tenantA, "adm"), "ops", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.MessagePost(ctx, svc, messages.Post{Channel: "ops", Body: "hi"})
+	wantErr(t, err, messages.ErrForbidden)
 }

@@ -94,7 +94,8 @@ func scanMessage(r scanner) (messages.Message, error) {
 
 // PostMessage stores m in channel c under a new seq and appends its
 // message_posted event under the same seq, in the caller's transaction. It
-// returns m as stored, its Cursor the seq.
+// returns m as stored, its Cursor the seq. A non-empty m.IdemKey already stored
+// in c is messages.ErrExists.
 func (tx *Tx) PostMessage(ctx context.Context, t messages.TenantID, c messages.Channel, m messages.Message) (messages.Message, error) {
 	seq, err := tx.NextSeq(ctx, t)
 	if err != nil {
@@ -106,15 +107,27 @@ func (tx *Tx) PostMessage(ctx context.Context, t messages.TenantID, c messages.C
 	}
 	reply := sql.NullInt64{Int64: int64(m.ReplyTo), Valid: m.ReplyTo != 0}
 	var id messages.MessageID
-	if err := tx.row(ctx, `INSERT INTO messages (tenant_id, channel_id, seq, sender_kind, sender_id, sender_name, sender_admin, body, reply_to, mentions, hop)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		t, c.ID, seq, m.SenderKind, m.SenderID, m.SenderName, m.SenderAdmin, m.Body, reply, string(mentions), m.Hop).Scan(&id); err != nil {
+	if err := tx.row(ctx, `INSERT INTO messages (tenant_id, channel_id, seq, sender_kind, sender_id, sender_name, sender_admin, body, reply_to, mentions, hop, idem_key)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		t, c.ID, seq, m.SenderKind, m.SenderID, m.SenderName, m.SenderAdmin, m.Body, reply, string(mentions), m.Hop, m.IdemKey).Scan(&id); err != nil {
+		if isUnique(err) {
+			return m, messages.Exists("message %s", m.IdemKey)
+		}
 		return m, err
 	}
 	if err := tx.InsertEvent(ctx, t, Event{Seq: seq, Kind: EventMessagePosted, ChannelID: c.ID, ChannelName: c.Name, MessageID: id, Actor: m.SenderName}); err != nil {
 		return m, err
 	}
 	return tx.Message(ctx, t, id)
+}
+
+// MessageByKey returns the message of channel ch stored under idemKey, else
+// messages.ErrNotFound.
+func (tx *Tx) MessageByKey(ctx context.Context, t messages.TenantID, ch messages.ChannelID, idemKey string) (messages.Message, error) {
+	m, err := scanMessage(tx.row(ctx, `SELECT `+messageCols+` FROM messages m
+		JOIN channels c ON c.tenant_id = m.tenant_id AND c.id = m.channel_id
+		WHERE m.tenant_id = ? AND m.channel_id = ? AND m.idem_key = ?`, t, ch, idemKey))
+	return m, notFound(err, messages.NotFound("message %s", idemKey))
 }
 
 // Message returns one message, else messages.ErrNotFound.

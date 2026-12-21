@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -26,7 +27,7 @@ var agentNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?/[a-z0-
 
 // senderName is the name p posts under: its Name, else its Subject. It must be
 // a plain name (config.PersonNameRe), or <namespace>/<agent> for a kagent
-// session.
+// session; a service principal that has none posts under its client id.
 func senderName(p messages.Principal) (string, error) {
 	name := p.Name
 	if name == "" {
@@ -35,14 +36,23 @@ func senderName(p messages.Principal) (string, error) {
 	if config.PersonNameRe.MatchString(name) || p.Session != "" && agentNameRe.MatchString(name) {
 		return name, nil
 	}
+	if p.Service && config.PersonNameRe.MatchString(p.ClientID) {
+		return p.ClientID, nil
+	}
 	return "", messages.Refused(messages.ErrForbidden, "forbidden: the caller's name cannot be shown as a sender")
 }
 
 // MessagePost posts in.Body to an open channel as p and records p as its
 // member. The sender comes from p only. A body over 16 KiB, a mention of
 // anyone but a member, a 21st post by the sender in the channel within a
-// minute and a repeat of the same body within ten minutes are refused.
+// minute and a repeat of the same body within ten minutes are refused. A
+// service principal posts only on a channel it created, as a helper that is
+// not a member, and with an idempotency key returns the message already
+// posted under it.
 func (e *Engine) MessagePost(ctx context.Context, p messages.Principal, in messages.Post) (m messages.Message, err error) {
+	if p.Service {
+		return e.servicePost(ctx, p, in)
+	}
 	err = e.write(ctx, p, messages.RoleMember, func(tx *store.Tx) error {
 		c, err := e.channel(ctx, tx, p, in.Channel)
 		if err != nil {
@@ -54,8 +64,45 @@ func (e *Engine) MessagePost(ctx context.Context, p messages.Principal, in messa
 	return m, err
 }
 
+func (e *Engine) servicePost(ctx context.Context, p messages.Principal, in messages.Post) (m messages.Message, err error) {
+	stored := func(tx *store.Tx, c messages.Channel) error {
+		var err error
+		m, err = tx.MessageByKey(ctx, p.TenantID, c.ID, in.IdempotencyKey)
+		return err
+	}
+	err = e.manage(ctx, p, func(tx *store.Tx) error {
+		c, err := tx.ChannelByName(ctx, p.TenantID, in.Channel)
+		if err != nil {
+			return err
+		}
+		if err := ownedBy(p, c); err != nil {
+			return err
+		}
+		if in.IdempotencyKey != "" {
+			if err := stored(tx, c); !errors.Is(err, messages.ErrNotFound) {
+				return err
+			}
+		}
+		m, err = e.post(ctx, tx, p, c, in)
+		return err
+	})
+	if in.IdempotencyKey != "" && errors.Is(err, messages.ErrExists) {
+		err = e.manage(ctx, p, func(tx *store.Tx) error {
+			c, err := tx.ChannelByName(ctx, p.TenantID, in.Channel)
+			if err != nil {
+				return err
+			}
+			return stored(tx, c)
+		})
+	}
+	return m, err
+}
+
 // post is MessagePost into channel c, which p may see.
 func (e *Engine) post(ctx context.Context, tx *store.Tx, p messages.Principal, c messages.Channel, in messages.Post) (messages.Message, error) {
+	if in.IdempotencyKey != "" && !p.Service {
+		return messages.Message{}, messages.Refused(messages.ErrInvalid, "invalid input: only a service principal sets an idempotency key")
+	}
 	self, err := memberOf(p)
 	if err != nil {
 		return messages.Message{}, err
@@ -84,8 +131,10 @@ func (e *Engine) post(ctx context.Context, tx *store.Tx, p messages.Principal, c
 			return messages.Message{}, messages.Refused(messages.ErrInvalid, fmt.Sprintf("invalid input: %s is not a message of %s", in.ReplyTo, c.Name))
 		}
 	}
-	if err := tx.TouchMember(ctx, p.TenantID, c.ID, self); err != nil {
-		return messages.Message{}, err
+	if !p.Service {
+		if err := tx.TouchMember(ctx, p.TenantID, c.ID, self); err != nil {
+			return messages.Message{}, err
+		}
 	}
 	mentions, err := checkMentions(ctx, tx, p.TenantID, c, in.Mentions)
 	if err != nil {
@@ -96,8 +145,8 @@ func (e *Engine) post(ctx context.Context, tx *store.Tx, p messages.Principal, c
 		return messages.Message{}, err
 	}
 	m, err := tx.PostMessage(ctx, p.TenantID, c, messages.Message{
-		SenderKind: self.Kind, SenderID: self.ID, SenderName: self.Name, SenderAdmin: e.isAdmin(p),
-		Body: in.Body, ReplyTo: in.ReplyTo, Mentions: mentions, Hop: hop,
+		SenderKind: self.Kind, SenderID: self.ID, SenderName: self.Name, SenderAdmin: !p.Service && e.isAdmin(p),
+		Body: in.Body, ReplyTo: in.ReplyTo, Mentions: mentions, Hop: hop, IdemKey: in.IdempotencyKey,
 	})
 	if err != nil {
 		return m, err

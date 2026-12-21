@@ -12,7 +12,7 @@ Served by `any-messages serve` under `/api/v1`, JSON in and out. Without `auth.o
 | `PATCH /api/v1/channels/{name}` | `{"topic"}`: replace the topic (admin, or the service client that created the channel) | 200 |
 | `POST /api/v1/channels/{name}/archive`, `.../unarchive` | archive (read-only, mirrored to any-rag) or reopen a channel (admin) | 200 |
 | `GET /api/v1/channels/{name}/messages` | history, `{"items","next_cursor","truncated"}`, filters below plus `before` and `limit` (default 50, max 200); roots only, each with `reply_count`, unless `thread` is set (reader) | 200 |
-| `POST /api/v1/channels/{name}/messages` | `{"body","reply_to"?,"mentions"?}`: post as the caller (member) | 201 |
+| `POST /api/v1/channels/{name}/messages` | `{"body","reply_to"?,"mentions"?,"idempotency_key"?}`: post as the caller (member); a service client posts as a helper on a channel it created, and a repeated `idempotency_key` returns the first message | 201 |
 | `GET /api/v1/channels/{name}/threads/{id}` | a root message `root` and a page of its replies, `since` and `limit` (reader) | 200 |
 | `GET /api/v1/channels/{name}/members` | the members, `{"items":[...]}` (reader) | 200 |
 | `POST /api/v1/channels/{name}/members` | `{"session","trigger"?}`: invite a kagent session (admin) | 200 |

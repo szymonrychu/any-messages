@@ -35,7 +35,9 @@ type Principal struct {
 	AgentClient bool `json:"agent_client,omitempty"`
 	// Service is true when the token's azp is listed in auth.service_clients;
 	// it is never admin and never an agent.
-	Service   bool     `json:"service,omitempty"`
+	Service bool `json:"service,omitempty"`
+	// ClientID is the azp of a service principal's token.
+	ClientID  string   `json:"client_id,omitempty"`
 	TenantID  TenantID `json:"tenant_id"`
 	Groups    []string `json:"groups"`
 	Admin     bool     `json:"admin"`
@@ -55,13 +57,13 @@ func (p Principal) MemberID() string {
 	return "user:" + p.Subject
 }
 
-// SenderKind is agent for a kagent session, helper for an agent client,
-// else person.
+// SenderKind is agent for a kagent session, helper for an agent client or a
+// service principal, else person.
 func (p Principal) SenderKind() string {
 	switch {
 	case p.Session != "":
 		return SenderAgent
-	case p.AgentClient:
+	case p.AgentClient || p.Service:
 		return SenderHelper
 	}
 	return SenderPerson
@@ -212,6 +214,7 @@ type Channel struct {
 }
 
 // Message is one post. Cursor is the position of its post in the event log.
+// IdemKey is the idempotency key it was posted under, never shown.
 type Message struct {
 	ID          MessageID `json:"id"`
 	Cursor      Cursor    `json:"cursor"`
@@ -227,6 +230,7 @@ type Message struct {
 	Hop         int       `json:"hop"`
 	ReplyCount  int       `json:"reply_count"`
 	CreatedAt   time.Time `json:"created_at"`
+	IdemKey     string    `json:"-"`
 }
 
 // Member is one member of a channel.
@@ -244,6 +248,9 @@ type Post struct {
 	Body     string    `json:"body"`
 	ReplyTo  MessageID `json:"reply_to,omitempty"`
 	Mentions []string  `json:"mentions,omitempty"`
+	// IdempotencyKey makes a post happen once per channel; only a service
+	// principal may set it.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
 }
 
 // Filter selects messages for every reader: history, wait, the stream and the

@@ -124,11 +124,12 @@ func (s *Server) messageRoutes() {
 			Body     string             `json:"body"`
 			ReplyTo  messages.MessageID `json:"reply_to"`
 			Mentions []string           `json:"mentions"`
+			Key      string             `json:"idempotency_key"`
 		}
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		return svc.MessagePost(r.Context(), p, messages.Post{Channel: r.PathValue("name"), Body: in.Body, ReplyTo: in.ReplyTo, Mentions: in.Mentions})
+		return svc.MessagePost(r.Context(), p, messages.Post{Channel: r.PathValue("name"), Body: in.Body, ReplyTo: in.ReplyTo, Mentions: in.Mentions, IdempotencyKey: in.Key})
 	})
 	get("/channels/{name}/threads/{id}", func(p messages.Principal, r *http.Request) (any, error) {
 		id, err := messages.ParseMessageID(r.PathValue("id"))
