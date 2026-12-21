@@ -25,9 +25,9 @@ type AgentResolver interface {
 }
 
 // actorSubjectPrefix starts the subject of every actorJwt (actor/<namespace>/<name>).
-const globalProject = "global"
-
 const actorSubjectPrefix = "actor/"
+
+const globalProject = "global"
 
 // isActorToken reports whether a bearer token claims to be a kagent session's
 // actorJwt. The claim only routes the token; nothing else is read from it.
