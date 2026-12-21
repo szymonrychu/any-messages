@@ -86,11 +86,22 @@ func (s *Server) messageRoutes() {
 		return list(svc.ChannelList(r.Context(), p, archived))
 	})
 	post("/channels", created, func(p messages.Principal, r *http.Request) (any, error) {
-		var in struct{ Name, Topic string }
+		var in struct {
+			Name        string `json:"name"`
+			Topic       string `json:"topic"`
+			MembersOnly *bool  `json:"members_only"`
+		}
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		return svc.ChannelCreate(r.Context(), p, in.Name, in.Topic)
+		return svc.ChannelCreate(r.Context(), p, in.Name, in.Topic, in.MembersOnly)
+	})
+	s.handle("PATCH "+v1+"/channels/{name}", ok, func(p messages.Principal, r *http.Request) (any, error) {
+		var in struct{ Topic string }
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.ChannelSetTopic(r.Context(), p, r.PathValue("name"), in.Topic)
 	})
 	post("/channels/{name}/archive", ok, func(p messages.Principal, r *http.Request) (any, error) {
 		return svc.ChannelArchive(r.Context(), p, r.PathValue("name"))
@@ -113,11 +124,12 @@ func (s *Server) messageRoutes() {
 			Body     string             `json:"body"`
 			ReplyTo  messages.MessageID `json:"reply_to"`
 			Mentions []string           `json:"mentions"`
+			Key      string             `json:"idempotency_key"`
 		}
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		return svc.MessagePost(r.Context(), p, messages.Post{Channel: r.PathValue("name"), Body: in.Body, ReplyTo: in.ReplyTo, Mentions: in.Mentions})
+		return svc.MessagePost(r.Context(), p, messages.Post{Channel: r.PathValue("name"), Body: in.Body, ReplyTo: in.ReplyTo, Mentions: in.Mentions, IdempotencyKey: in.Key})
 	})
 	get("/channels/{name}/threads/{id}", func(p messages.Principal, r *http.Request) (any, error) {
 		id, err := messages.ParseMessageID(r.PathValue("id"))

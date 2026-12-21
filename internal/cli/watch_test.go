@@ -75,7 +75,7 @@ func TestWatchWithoutSinceLosesNothingAcrossAnEarlyReconnect(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = e.Close() })
 	ctx, me := t.Context(), e.LocalPrincipal()
-	if _, err := e.ChannelCreate(ctx, me, "x", ""); err != nil {
+	if _, err := e.ChannelCreate(ctx, me, "x", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.MessagePost(ctx, me, messages.Post{Channel: "x", Body: "old"}); err != nil {
@@ -149,7 +149,7 @@ func TestWatchPrintsOnlyMatchingMessagesAndReconnectsFromItsLastCursor(t *testin
 		return m
 	}
 	for _, c := range []string{"x", "y"} {
-		if _, err := e.ChannelCreate(ctx, me, c, ""); err != nil {
+		if _, err := e.ChannelCreate(ctx, me, c, "", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

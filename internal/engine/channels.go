@@ -42,10 +42,11 @@ func ownedBy(p messages.Principal, c messages.Channel) error {
 	return nil
 }
 
-// ChannelCreate opens a new channel; admin or service principal only. A
-// service principal's channel is members-only, and creating a name it already
-// created returns that channel.
-func (e *Engine) ChannelCreate(ctx context.Context, p messages.Principal, name, topic string) (c messages.Channel, err error) {
+// ChannelCreate opens a new channel; admin or service principal only.
+// membersOnly nil means members-only for a service principal and open for an
+// admin. Creating a name a service principal already created returns that
+// channel.
+func (e *Engine) ChannelCreate(ctx context.Context, p messages.Principal, name, topic string, membersOnly *bool) (c messages.Channel, err error) {
 	err = e.manage(ctx, p, func(tx *store.Tx) error {
 		if !messages.ValidName(name) || strings.HasPrefix(name, dmPrefix) {
 			return messages.Refused(messages.ErrInvalid, fmt.Sprintf("invalid input: %q is not a channel name: %s, not starting with %s", name, messages.NameHelp, dmPrefix))
@@ -61,7 +62,27 @@ func (e *Engine) ChannelCreate(ctx context.Context, p messages.Principal, name, 
 				return err
 			}
 		}
-		c, err = tx.InsertChannel(ctx, p.TenantID, messages.Channel{Name: name, Topic: topic, Kind: messages.KindChannel, CreatedBy: p.By(), CreatorID: p.Subject, MembersOnly: p.Service})
+		only := p.Service
+		if membersOnly != nil {
+			only = *membersOnly
+		}
+		c, err = tx.InsertChannel(ctx, p.TenantID, messages.Channel{Name: name, Topic: topic, Kind: messages.KindChannel, CreatedBy: p.By(), CreatorID: p.Subject, MembersOnly: only})
+		return err
+	})
+	return c, err
+}
+
+// ChannelSetTopic replaces the topic of a channel; admin or the service
+// principal that created it.
+func (e *Engine) ChannelSetTopic(ctx context.Context, p messages.Principal, name, topic string) (c messages.Channel, err error) {
+	err = e.manage(ctx, p, func(tx *store.Tx) error {
+		if c, err = tx.ChannelByName(ctx, p.TenantID, name); err != nil {
+			return err
+		}
+		if err := ownedBy(p, c); err != nil {
+			return err
+		}
+		c, err = tx.SetChannelTopic(ctx, p.TenantID, c.ID, topic)
 		return err
 	})
 	return c, err

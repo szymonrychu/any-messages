@@ -224,10 +224,12 @@ func (v *Verifier) applyAgent(r *http.Request, claims map[string]any, p *message
 }
 
 // applyService sets Service on p when the verified azp is listed in
-// auth.service_clients. It touches nothing else.
+// auth.service_clients, and then its ClientID. It touches nothing else.
 func (v *Verifier) applyService(claims map[string]any, p *messages.Principal) {
 	azp, _ := claims["azp"].(string)
-	p.Service = azp != "" && slices.Contains(v.services, azp)
+	if p.Service = azp != "" && slices.Contains(v.services, azp); p.Service {
+		p.ClientID = azp
+	}
 }
 
 // agentName reports whether n is, ignoring case, a name configured in

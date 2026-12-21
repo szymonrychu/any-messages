@@ -41,7 +41,7 @@ func TestAdminBackupRoundTripOfTheEmptySchema(t *testing.T) {
 	admin := src.LocalPrincipal()
 	var archive bytes.Buffer
 	rep, err := src.AdminExport(t.Context(), admin, &archive, t.TempDir())
-	if err != nil || rep.Dialect != "sqlite" || rep.SchemaVersion != 2 || len(rep.Rows) != len(store.BackupTables) {
+	if err != nil || rep.Dialect != "sqlite" || rep.SchemaVersion != 3 || len(rep.Rows) != len(store.BackupTables) {
 		t.Fatalf("export %+v (%v)", rep, err)
 	}
 	for table, n := range rep.Rows {
@@ -49,7 +49,7 @@ func TestAdminBackupRoundTripOfTheEmptySchema(t *testing.T) {
 			t.Errorf("table %s: %d rows in an empty schema", table, n)
 		}
 	}
-	if rep, err = dst.AdminImport(t.Context(), dst.LocalPrincipal(), &archive, false); err != nil || rep.SchemaVersion != 2 {
+	if rep, err = dst.AdminImport(t.Context(), dst.LocalPrincipal(), &archive, false); err != nil || rep.SchemaVersion != 3 {
 		t.Fatalf("import %+v (%v)", rep, err)
 	}
 }

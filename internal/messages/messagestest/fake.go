@@ -23,7 +23,8 @@ type Fake struct {
 	DMPostFunc           func(context.Context, messages.Principal, string, string) (messages.Message, error)
 	ChannelMarkFunc      func(context.Context, messages.Principal, string, messages.Cursor) error
 	ChannelSubscribeFunc func(context.Context, messages.Principal, string, string) (messages.Member, error)
-	ChannelCreateFunc    func(context.Context, messages.Principal, string, string) (messages.Channel, error)
+	ChannelCreateFunc    func(context.Context, messages.Principal, string, string, *bool) (messages.Channel, error)
+	ChannelSetTopicFunc  func(context.Context, messages.Principal, string, string) (messages.Channel, error)
 	ChannelArchiveFunc   func(context.Context, messages.Principal, string) (messages.Channel, error)
 	ChannelUnarchiveFunc func(context.Context, messages.Principal, string) (messages.Channel, error)
 	ChannelInviteFunc    func(context.Context, messages.Principal, string, string, string) (messages.Member, error)
@@ -121,11 +122,19 @@ func (s *Fake) ChannelSubscribe(ctx context.Context, p messages.Principal, chann
 }
 
 // ChannelCreate calls ChannelCreateFunc.
-func (s *Fake) ChannelCreate(ctx context.Context, p messages.Principal, name, topic string) (messages.Channel, error) {
+func (s *Fake) ChannelCreate(ctx context.Context, p messages.Principal, name, topic string, membersOnly *bool) (messages.Channel, error) {
 	if s.ChannelCreateFunc == nil {
 		return messages.Channel{}, messages.ErrNotImplemented
 	}
-	return s.ChannelCreateFunc(ctx, p, name, topic)
+	return s.ChannelCreateFunc(ctx, p, name, topic, membersOnly)
+}
+
+// ChannelSetTopic calls ChannelSetTopicFunc.
+func (s *Fake) ChannelSetTopic(ctx context.Context, p messages.Principal, name, topic string) (messages.Channel, error) {
+	if s.ChannelSetTopicFunc == nil {
+		return messages.Channel{}, messages.ErrNotImplemented
+	}
+	return s.ChannelSetTopicFunc(ctx, p, name, topic)
 }
 
 // ChannelArchive calls ChannelArchiveFunc.

@@ -79,7 +79,7 @@ var BackupTables = []BackupTable{
 		cols(Time, "created_at"), cols(NullTime, "archived_at"), cols(Bool, "members_only"))},
 	{Name: "messages", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "channel_id", "seq"),
 		cols(Text, "sender_kind", "sender_id", "sender_name"), cols(Bool, "sender_admin"), cols(Text, "body"), cols(NullInt, "reply_to"),
-		cols(Text, "mentions"), cols(Int, "hop"), cols(Time, "created_at"))},
+		cols(Text, "mentions", "idem_key"), cols(Int, "hop"), cols(Time, "created_at"))},
 	{Name: "events", OrderBy: "tenant_id, seq", Columns: join(cols(Text, "tenant_id"), cols(Int, "seq"), cols(Text, "kind"), cols(Int, "channel_id"),
 		cols(Text, "channel_name"), cols(NullInt, "message_id"), cols(Text, "actor"), cols(Time, "at"))},
 	{Name: "rag_cursor", OrderBy: "tenant_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "seq"), cols(Time, "updated_at"))},

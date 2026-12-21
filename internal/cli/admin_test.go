@@ -15,11 +15,11 @@ func TestAdminRoundTripOfTheEmptySchema(t *testing.T) {
 	src := newSession(t, "")
 	archive := filepath.Join(t.TempDir(), "b.tar.gz")
 	out := src.mustRun("admin", "export", "--out", archive)
-	if !strings.Contains(out, "8 tables, 0 rows (sqlite, schema 2)") {
+	if !strings.Contains(out, "8 tables, 0 rows (sqlite, schema 3)") {
 		t.Fatalf("export out %q", out)
 	}
 	dst := newSession(t, "")
-	if out := dst.mustRun("admin", "import", archive); !strings.Contains(out, "(sqlite, schema 2)") {
+	if out := dst.mustRun("admin", "import", archive); !strings.Contains(out, "(sqlite, schema 3)") {
 		t.Fatalf("import out %q", out)
 	}
 	dst.mustRun("admin", "import", "--replace", archive)
