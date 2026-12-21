@@ -23,7 +23,7 @@ func newChannelCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			topic, _ := cmd.Flags().GetString("topic")
 			return channelRun(cmd, func(ctx context.Context, svc messages.Service, p messages.Principal) (messages.Channel, error) {
-				return svc.ChannelCreate(ctx, p, args[0], topic)
+				return svc.ChannelCreate(ctx, p, args[0], topic, nil)
 			})
 		},
 	}

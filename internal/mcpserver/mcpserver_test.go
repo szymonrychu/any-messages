@@ -250,7 +250,7 @@ func structured[T any](t *testing.T, res *mcp.CallToolResult) T {
 
 func TestAReaderSeesNoPostOrAdminToolAndIsRefusedByName(t *testing.T) {
 	e := newEngine(t)
-	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", ""); err != nil {
+	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	cs := connectTo(t, e, Fixed(as("r")))
@@ -275,7 +275,7 @@ func TestAReaderSeesNoPostOrAdminToolAndIsRefusedByName(t *testing.T) {
 
 func TestAMemberPostsAndReadsHistoryWithACursor(t *testing.T) {
 	e := newEngine(t)
-	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", ""); err != nil {
+	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	cs := connectTo(t, e, Fixed(as("m")))
@@ -329,7 +329,7 @@ func TestWaitOnAnEmptyTenantHandsOutTheZeroCursorAndResumesFromTheStart(t *testi
 	if cursor == "" {
 		t.Fatal("an empty tenant handed out no cursor")
 	}
-	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", ""); err != nil {
+	if _, err := e.ChannelCreate(t.Context(), as("adm"), "build", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.MessagePost(t.Context(), as("adm"), messages.Post{Channel: "build", Body: "first"}); err != nil {

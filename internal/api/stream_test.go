@@ -80,7 +80,7 @@ func newEngine(t *testing.T) *engine.Engine {
 func TestStreamWithoutSinceSendsTheHeadCursorAtOnce(t *testing.T) {
 	e := newEngine(t)
 	me := e.LocalPrincipal()
-	if _, err := e.ChannelCreate(t.Context(), me, "x", ""); err != nil {
+	if _, err := e.ChannelCreate(t.Context(), me, "x", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	last, err := e.MessagePost(t.Context(), me, messages.Post{Channel: "x", Body: "before"})
@@ -119,7 +119,7 @@ func TestStreamSendsOnlyMatchingMessagesAndResumesAfterLastEventID(t *testing.T)
 		return m
 	}
 	for _, c := range []string{"x", "y"} {
-		if _, err := e.ChannelCreate(ctx, me, c, ""); err != nil {
+		if _, err := e.ChannelCreate(ctx, me, c, "", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -165,7 +165,7 @@ func TestStreamOnAnEmptyTenantResumesFromTheStart(t *testing.T) {
 	if head == "" {
 		t.Fatal("no head cursor on an empty tenant")
 	}
-	if _, err := e.ChannelCreate(t.Context(), me, "x", ""); err != nil {
+	if _, err := e.ChannelCreate(t.Context(), me, "x", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.MessagePost(t.Context(), me, messages.Post{Channel: "x", Body: "while away"}); err != nil {

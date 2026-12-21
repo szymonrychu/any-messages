@@ -8,7 +8,8 @@ Served by `any-messages serve` under `/api/v1`, JSON in and out. Without `auth.o
 | `GET /api/v1/whoami` | subject, tenant, groups, admin and the roles held | 200 |
 | `GET /api/v1/tenants` | the tenants the caller's groups grant, `{"tenants":[...],"default":""}` (`default` is `tenancy.default_tenant` when granted); needs no `X-Any-Messages-Tenant` and ignores it | 200 |
 | `GET /api/v1/channels?include_archived=true` | the tenant's channels and the caller's dms, `{"items":[...]}` (reader) | 200 |
-| `POST /api/v1/channels` | `{"name","topic"}`: open a channel (admin) | 201 |
+| `POST /api/v1/channels` | `{"name","topic","members_only"?}`: open a channel (admin, or a service client: `members_only` defaults to true for it, false for an admin) | 201 |
+| `PATCH /api/v1/channels/{name}` | `{"topic"}`: replace the topic (admin, or the service client that created the channel) | 200 |
 | `POST /api/v1/channels/{name}/archive`, `.../unarchive` | archive (read-only, mirrored to any-rag) or reopen a channel (admin) | 200 |
 | `GET /api/v1/channels/{name}/messages` | history, `{"items","next_cursor","truncated"}`, filters below plus `before` and `limit` (default 50, max 200); roots only, each with `reply_count`, unless `thread` is set (reader) | 200 |
 | `POST /api/v1/channels/{name}/messages` | `{"body","reply_to"?,"mentions"?}`: post as the caller (member) | 201 |

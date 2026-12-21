@@ -398,8 +398,17 @@ func (s *Service) ChannelSubscribe(ctx context.Context, _ messages.Principal, ch
 }
 
 // ChannelCreate implements messages.Service.
-func (s *Service) ChannelCreate(ctx context.Context, _ messages.Principal, name, topic string) (c messages.Channel, err error) {
-	return c, s.call(ctx, http.MethodPost, "/channels", nil, map[string]string{"name": name, "topic": topic}, &c)
+func (s *Service) ChannelCreate(ctx context.Context, _ messages.Principal, name, topic string, membersOnly *bool) (c messages.Channel, err error) {
+	in := map[string]any{"name": name, "topic": topic}
+	if membersOnly != nil {
+		in["members_only"] = *membersOnly
+	}
+	return c, s.call(ctx, http.MethodPost, "/channels", nil, in, &c)
+}
+
+// ChannelSetTopic implements messages.Service.
+func (s *Service) ChannelSetTopic(ctx context.Context, _ messages.Principal, name, topic string) (c messages.Channel, err error) {
+	return c, s.call(ctx, http.MethodPatch, channelPath(name), nil, map[string]string{"topic": topic}, &c)
 }
 
 // ChannelArchive implements messages.Service.

@@ -71,6 +71,11 @@ func (tx *Tx) SetChannelState(ctx context.Context, t messages.TenantID, id messa
 		WHERE tenant_id = ? AND id = ? RETURNING `+channelCols, state, state, t, id))
 }
 
+// SetChannelTopic replaces the topic of a channel.
+func (tx *Tx) SetChannelTopic(ctx context.Context, t messages.TenantID, id messages.ChannelID, topic string) (messages.Channel, error) {
+	return scanChannel(tx.row(ctx, `UPDATE channels SET topic = ? WHERE tenant_id = ? AND id = ? RETURNING `+channelCols, topic, t, id))
+}
+
 const messageCols = `m.id, m.seq, m.channel_id, c.name, m.sender_kind, m.sender_id, m.sender_name, m.sender_admin,
 	m.body, m.reply_to, m.mentions, m.hop, m.created_at,
 	(SELECT count(*) FROM messages r WHERE r.tenant_id = m.tenant_id AND r.reply_to = m.id)`

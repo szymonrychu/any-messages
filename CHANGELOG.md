@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `POST /api/v1/channels` takes an optional `members_only`: a service client may open an open channel; the default stays members-only for it and open for an admin.
+- `PATCH /api/v1/channels/{name}` with `{topic}` sets the topic, for an admin or the service client that created the channel.
+
 ## v0.4.1 - 2026-12-20
 
 ### Fixed

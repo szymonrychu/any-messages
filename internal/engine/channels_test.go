@@ -21,10 +21,10 @@ func TestMembersCannotManageChannelsAdminsCan(t *testing.T) {
 	e := newEngine(t)
 	ctx := t.Context()
 	admin, member := who(tenantA, "adm"), who(tenantA, "m")
-	if _, err := e.ChannelCreate(ctx, member, "build", "the build"); err == nil {
+	if _, err := e.ChannelCreate(ctx, member, "build", "the build", nil); err == nil {
 		t.Fatal("a member created a channel")
 	}
-	c, err := e.ChannelCreate(ctx, admin, "build", "the build")
+	c, err := e.ChannelCreate(ctx, admin, "build", "the build", nil)
 	if err != nil || c.Name != "build" || c.State != messages.StateOpen {
 		t.Fatalf("create: %+v %v", c, err)
 	}
@@ -71,7 +71,7 @@ func TestAgentTenantFailsClosedWithSeveralTenants(t *testing.T) {
 		t.Fatalf("one tenant: %q %v", got, err)
 	}
 	e := newEngine(t)
-	if _, err := e.ChannelCreate(t.Context(), who(got, "adm"), "build", ""); err != nil {
+	if _, err := e.ChannelCreate(t.Context(), who(got, "adm"), "build", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	m, err := e.MessagePost(t.Context(), agent(got, "kagent/stray", "s9"), messages.Post{Channel: "build", Body: "hi"})
@@ -100,7 +100,7 @@ func TestChannelInviteRefusesASessionBoundElsewhere(t *testing.T) {
 	t.Cleanup(func() { _ = e.Close() })
 	ctx := t.Context()
 	admin := who(tenantA, "adm")
-	if _, err := e.ChannelCreate(ctx, admin, "build", ""); err != nil {
+	if _, err := e.ChannelCreate(ctx, admin, "build", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.ChannelInvite(ctx, admin, "build", "sa", ""); err != nil {
@@ -119,18 +119,18 @@ func TestServicePrincipalManagesOnlyItsOwnRooms(t *testing.T) {
 	ctx := t.Context()
 	admin := who(tenantA, "adm")
 	svc := messages.Principal{Subject: "svc-sub", TenantID: tenantA, Service: true}
-	if _, err := e.ChannelCreate(ctx, admin, "ops", ""); err != nil {
+	if _, err := e.ChannelCreate(ctx, admin, "ops", "", nil); err != nil {
 		t.Fatal(err)
 	}
-	room, err := e.ChannelCreate(ctx, svc, "spawn-x-1", "")
+	room, err := e.ChannelCreate(ctx, svc, "spawn-x-1", "", nil)
 	if err != nil || !room.MembersOnly || room.CreatorID != "svc-sub" {
 		t.Fatalf("create: %+v %v", room, err)
 	}
-	again, err := e.ChannelCreate(ctx, svc, "spawn-x-1", "")
+	again, err := e.ChannelCreate(ctx, svc, "spawn-x-1", "", nil)
 	if err != nil || again.ID != room.ID {
 		t.Fatalf("second create: %+v %v", again, err)
 	}
-	_, err = e.ChannelCreate(ctx, svc, "ops", "")
+	_, err = e.ChannelCreate(ctx, svc, "ops", "", nil)
 	wantErr(t, err, messages.ErrExists)
 	if _, err := e.ChannelInvite(ctx, svc, "spawn-x-1", "s1", messages.TriggerAll); err != nil {
 		t.Fatalf("invite: %v", err)
@@ -162,7 +162,7 @@ func TestMembersOnlyRoomIsHiddenFromOutsiders(t *testing.T) {
 	ctx := t.Context()
 	svc := messages.Principal{Subject: "svc-sub", TenantID: tenantA, Service: true}
 	in, other, out, admin := agent(tenantA, "kagent/a", "s-in"), agent(tenantA, "kagent/b", "s-other"), agent(tenantA, "kagent/c", "s-out"), who(tenantA, "adm")
-	if _, err := e.ChannelCreate(ctx, svc, "spawn-x-1", ""); err != nil {
+	if _, err := e.ChannelCreate(ctx, svc, "spawn-x-1", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range []string{"s-in", "s-other"} {
@@ -196,4 +196,28 @@ func TestMembersOnlyRoomIsHiddenFromOutsiders(t *testing.T) {
 	if err != nil || len(due) != 1 || due[0].Member != other.MemberID() {
 		t.Fatalf("deliveries %+v (%v)", due, err)
 	}
+}
+
+func TestServiceStaticChannel(t *testing.T) {
+	e := newEngine(t)
+	ctx := t.Context()
+	svc := messages.Principal{Subject: "svc-sub", TenantID: tenantA, Service: true}
+	open := false
+	c, err := e.ChannelCreate(ctx, svc, "agent-reports", "reports", &open)
+	if err != nil || c.MembersOnly {
+		t.Fatalf("open create: %+v %v", c, err)
+	}
+	c, err = e.ChannelCreate(ctx, svc, "private-room", "", nil)
+	if err != nil || !c.MembersOnly {
+		t.Fatalf("default create: %+v %v", c, err)
+	}
+	c, err = e.ChannelSetTopic(ctx, svc, "agent-reports", "new topic")
+	if err != nil || c.Topic != "new topic" {
+		t.Fatalf("set topic: %+v %v", c, err)
+	}
+	if _, err := e.ChannelCreate(ctx, who(tenantA, "adm"), "ops", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.ChannelSetTopic(ctx, svc, "ops", "mine")
+	wantErr(t, err, messages.ErrForbidden)
 }

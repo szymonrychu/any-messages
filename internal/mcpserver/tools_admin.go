@@ -37,7 +37,7 @@ func registerAdmin(s *mcp.Server, t tools) {
 	t.role = messages.RoleAdmin
 	add(s, t, &mcp.Tool{Name: "channel_create", Description: "Open a new channel."},
 		func(ctx context.Context, p messages.Principal, in channelCreateIn) (messages.Channel, error) {
-			return t.svc.ChannelCreate(ctx, p, in.Name, in.Topic)
+			return t.svc.ChannelCreate(ctx, p, in.Name, in.Topic, nil)
 		})
 	add(s, t, &mcp.Tool{Name: "channel_archive", Description: "Archive a channel: it becomes read-only and its conversation is stored in any-rag."},
 		func(ctx context.Context, p messages.Principal, in channelNameIn) (messages.Channel, error) {

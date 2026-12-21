@@ -12,7 +12,7 @@ import (
 
 func channel(t *testing.T, e *engine.Engine, name string) {
 	t.Helper()
-	if _, err := e.ChannelCreate(t.Context(), who(tenantA, "adm"), name, ""); err != nil {
+	if _, err := e.ChannelCreate(t.Context(), who(tenantA, "adm"), name, "", nil); err != nil {
 		t.Fatal(err)
 	}
 }

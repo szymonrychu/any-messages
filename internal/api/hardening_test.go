@@ -88,7 +88,7 @@ func TestErrorTextsDoNotLeakWrappedDetail(t *testing.T) {
 
 func TestWritesNeedJSONContentType(t *testing.T) {
 	var called bool
-	f := &messagestest.Fake{ChannelCreateFunc: func(context.Context, messages.Principal, string, string) (messages.Channel, error) {
+	f := &messagestest.Fake{ChannelCreateFunc: func(context.Context, messages.Principal, string, string, *bool) (messages.Channel, error) {
 		called = true
 		return messages.Channel{Name: "build"}, nil
 	}}

@@ -91,7 +91,7 @@ func newRig(t *testing.T, budget int) *rig {
 	}
 	r := &rig{e: e, agents: a, now: time.Now()}
 	r.w = deliver.New(deliver.Options{Engine: e, URL: srv.URL, TokenFile: token, Now: func() time.Time { return r.now }})
-	if _, err := e.ChannelCreate(t.Context(), admin, "build", ""); err != nil {
+	if _, err := e.ChannelCreate(t.Context(), admin, "build", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	return r
@@ -202,7 +202,7 @@ func TestHourlyBudgetStopsDeliveries(t *testing.T) {
 
 func TestHourlyBudgetHoldsAcrossChannelsInOnePass(t *testing.T) {
 	r := newRig(t, 1)
-	if _, err := r.e.ChannelCreate(t.Context(), admin, "ops", ""); err != nil {
+	if _, err := r.e.ChannelCreate(t.Context(), admin, "ops", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	r.invite(t, "sb", messages.TriggerAll)

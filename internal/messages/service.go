@@ -35,8 +35,10 @@ type Service interface {
 	// ChannelSubscribe sets which posts of a channel are delivered to p; member.
 	ChannelSubscribe(ctx context.Context, p Principal, channel, trigger string) (Member, error)
 
-	// ChannelCreate opens a channel; admin.
-	ChannelCreate(ctx context.Context, p Principal, name, topic string) (Channel, error)
+	// ChannelCreate opens a channel; admin. membersOnly nil is the caller's default.
+	ChannelCreate(ctx context.Context, p Principal, name, topic string, membersOnly *bool) (Channel, error)
+	// ChannelSetTopic replaces a channel's topic; admin.
+	ChannelSetTopic(ctx context.Context, p Principal, name, topic string) (Channel, error)
 	// ChannelArchive makes a channel read-only; admin.
 	ChannelArchive(ctx context.Context, p Principal, name string) (Channel, error)
 	// ChannelUnarchive opens an archived channel again; admin.
