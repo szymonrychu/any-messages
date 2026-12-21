@@ -25,6 +25,8 @@ type AgentResolver interface {
 }
 
 // actorSubjectPrefix starts the subject of every actorJwt (actor/<namespace>/<name>).
+const globalProject = "global"
+
 const actorSubjectPrefix = "actor/"
 
 // isActorToken reports whether a bearer token claims to be a kagent session's
@@ -120,6 +122,9 @@ func (a Actors) bound(ctx context.Context, t config.Tenancy, agent string, id ka
 	project, err := a.sessionProject(ctx, agent, id)
 	if err != nil {
 		return "", false, err
+	}
+	if project == globalProject {
+		project = t.DefaultTenant
 	}
 	i := slices.IndexFunc(grants, func(g config.AgentGrant) bool { return g.Tenant == project })
 	if i < 0 || !declared(t, project) {
